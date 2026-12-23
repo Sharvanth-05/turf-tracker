@@ -1,0 +1,30 @@
+import { LiveMatchProvider } from "@/components/providers/LiveMatchProvider";
+import { ThemeProvider } from "@/components/providers/ThemeProvider";
+import Footer from "@/components/ui/Footer";
+import Header from "@/components/ui/Header";
+import { googleSans } from "@/helpers/fonts";
+import "./globals.css";
+
+export const metadata = {
+  title: "Turf Tracker",
+  description:
+    "All players & Matches stats in one website designed specifically for Cherry & His friends",
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body
+        className={`${googleSans.className} relative min-h-dvh bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-200`}
+      >
+        <ThemeProvider>
+          <LiveMatchProvider>
+            <Header />
+            {children}
+            <Footer />
+          </LiveMatchProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}
