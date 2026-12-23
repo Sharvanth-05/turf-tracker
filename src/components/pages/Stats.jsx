@@ -1032,7 +1032,7 @@ export default function Stats() {
                                                     size="size-6"
                                                   />
                                                 )}
-                                                <span className="max-w-[110px] truncate font-semibold text-neutral-900 dark:text-white">
+                                                <span className="max-w-27.5 truncate font-semibold text-neutral-900 dark:text-white">
                                                   {p?.name ?? "Player"}
                                                 </span>
                                                 {isJoker && (

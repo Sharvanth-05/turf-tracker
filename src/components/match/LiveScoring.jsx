@@ -562,7 +562,7 @@ export default function LiveScoring({
                     <td className="px-2.5 py-2">
                       <span className="flex items-center gap-1.5">
                         <PlayerAvatar player={player} size="size-6" />
-                        <span className="max-w-[100px] truncate font-semibold text-neutral-900 dark:text-neutral-200">
+                        <span className="max-w-25 truncate font-semibold text-neutral-900 dark:text-neutral-200">
                           {player.name}
                         </span>
                         {id === jokerId && (
