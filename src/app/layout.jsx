@@ -4,6 +4,7 @@ import Footer from "@/components/ui/Footer";
 import Header from "@/components/ui/Header";
 import { googleSans } from "@/helpers/fonts";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next" 
 
 export const metadata = {
   title: "Turf Tracker",
@@ -24,6 +25,7 @@ export default function RootLayout({ children }) {
             <Footer />
           </LiveMatchProvider>
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   );
