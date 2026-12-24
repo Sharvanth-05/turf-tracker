@@ -41,6 +41,29 @@ export function getBowlerOverMap(deliveries) {
   return map;
 }
 
+/**
+ * Returns every bowler ID who bowled a legal delivery in the most recently
+ * completed over. Handles Baby Overs so BOTH bowlers who bowled in that over
+ * are blocked from bowling the next consecutive over.
+ */
+export function getPreviousOverBowlerIds(deliveries) {
+  const totalLegal = deliveries.filter((d) => d.isLegal).length;
+  const completedOvers = Math.floor(totalLegal / 6);
+  if (completedOvers === 0) return [];
+  const startLegal = (completedOvers - 1) * 6;
+  const endLegal = completedOvers * 6;
+  let seenLegal = 0;
+  const ids = new Set();
+  for (const ball of deliveries) {
+    if (!ball.isLegal) continue;
+    if (seenLegal >= startLegal && seenLegal < endLegal && ball.bowlerId) {
+      ids.add(ball.bowlerId);
+    }
+    seenLegal += 1;
+  }
+  return Array.from(ids);
+}
+
 export function getInitialLetter(name) {
   const trimmed = String(name ?? "").trim();
   return trimmed ? trimmed[0].toUpperCase() : "T";
@@ -124,6 +147,7 @@ export function computeInnings(
   const dismissals = {};
   const dismissalDetails = {};
   const catches = {};
+  const keeperCatches = {};
   const stumpings = {};
   const playerStats = {};
 
@@ -161,10 +185,15 @@ export function computeInnings(
           type: dismissalType,
           fielderId: ball.fielderId ?? null,
           bowlerId: ball.bowlerId ?? null,
+          isKeeperCatch: Boolean(ball.isKeeperCatch),
         };
       }
       if (ball.dismissalType === "CAUGHT" && ball.fielderId) {
         catches[ball.fielderId] = (catches[ball.fielderId] ?? 0) + 1;
+        if (ball.isKeeperCatch) {
+          keeperCatches[ball.fielderId] =
+            (keeperCatches[ball.fielderId] ?? 0) + 1;
+        }
       }
       if (ball.dismissalType === "STUMPED" && ball.fielderId) {
         stumpings[ball.fielderId] = (stumpings[ball.fielderId] ?? 0) + 1;
@@ -186,8 +215,10 @@ export function computeInnings(
       if (isDeadBall) batter.deadBallsFaced += 1;
       if (isNbW) batter.nbWFaced += 1;
       if (isDbW) batter.dbWFaced += 1;
-      if (ball.isLegal) {
+      if (ball.isLegal || isNoBall || isDeadBall) {
         batter.ballsFaced += 1;
+      }
+      if (ball.isLegal) {
         if (ball.runs === 6) batter.sixes += 1;
         else if (ball.runs === 4) batter.fours += 1;
         else if (ball.runs === 3) batter.threes += 1;
@@ -245,6 +276,7 @@ export function computeInnings(
     dismissals,
     dismissalDetails,
     catches,
+    keeperCatches,
     stumpings,
     playerStats,
     allOut: maxWickets > 0 && wickets >= maxWickets,
@@ -256,8 +288,9 @@ export function getCurrentOverBalls(deliveries) {
   if (deliveries.length === 0) return [];
   const totalLegal = deliveries.filter((d) => d.isLegal).length;
 
-  // At an exact over boundary (6, 12, 18...), only show deliveries bowled
-  // AFTER the last legal ball (i.e., WD/NB/DB starting the new over).
+  // At an exact over boundary (6, 12, 18...):
+  // - If extras (WD/NB/DB) were bowled AFTER the 6th legal ball, show the new over's extras.
+  // - Otherwise keep the just-completed over's balls visible so the 6th ball never vanishes.
   if (totalLegal > 0 && totalLegal % 6 === 0) {
     let lastLegalIdx = -1;
     for (let i = deliveries.length - 1; i >= 0; i -= 1) {
@@ -266,7 +299,19 @@ export function getCurrentOverBalls(deliveries) {
         break;
       }
     }
-    return deliveries.slice(lastLegalIdx + 1);
+    const nextOverExtras = deliveries.slice(lastLegalIdx + 1);
+    if (nextOverExtras.length > 0) return nextOverExtras;
+
+    const legalBeforeCompletedOver = totalLegal - 6;
+    let seen = 0;
+    const completed = [];
+    for (const ball of deliveries) {
+      if (seen >= legalBeforeCompletedOver) {
+        completed.push(ball);
+      }
+      if (ball.isLegal) seen += 1;
+    }
+    return completed;
   }
 
   const legalBeforeCurrentOver = Math.floor(totalLegal / 6) * 6;
@@ -291,6 +336,8 @@ export function mergePlayerPerformances(
   catchesB = {},
   stumpingsA = {},
   stumpingsB = {},
+  keeperCatchesA = {},
+  keeperCatchesB = {},
 ) {
   const merged = {};
   for (const id of allPlayerIds) {
@@ -343,6 +390,7 @@ export function mergePlayerPerformances(
       notOut: !dismissalType,
       dismissalType,
       catches: (catchesA[id] ?? 0) + (catchesB[id] ?? 0),
+      keeperCatches: (keeperCatchesA[id] ?? 0) + (keeperCatchesB[id] ?? 0),
       stumpings: (stumpingsA[id] ?? 0) + (stumpingsB[id] ?? 0),
     };
   }

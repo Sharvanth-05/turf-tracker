@@ -608,7 +608,12 @@ export default function MatchSetup({
 
       {/* Populate Random Teams Modal */}
       {showPopulateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Select players on each side"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
             onSubmit={handleConfirmPopulate}
             className="animate-card-in w-full max-w-sm rounded-3xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"

@@ -30,15 +30,18 @@ import {
   computeInnings,
   getBowlerOverMap,
   getCurrentOverBalls,
+  getPreviousOverBowlerIds,
   mergePlayerPerformances,
 } from "@/helpers/matchUtils";
 import {
   addMatch,
   deleteMatch,
   exportMatchData,
+  getLastTeams,
   getLocations,
   getMatches,
   getPlayers,
+  saveLastTeams,
 } from "@/helpers/storage";
 
 export default function Match() {
@@ -96,6 +99,7 @@ export default function Match() {
   const duckTimerRef = useRef(null);
 
   // Summary state (post-match cost split is on hold for now)
+  const [matchStartedAt, setMatchStartedAt] = useState(null);
   const [savedMatchId, setSavedMatchId] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
@@ -103,9 +107,10 @@ export default function Match() {
     const loadedPlayers = getPlayers();
     const loadedLocations = getLocations();
     const loadedMatches = getMatches();
+    const lastTeams = getLastTeams();
     setPlayers(loadedPlayers);
     setLocations(loadedLocations);
-    setPreviousMatch(loadedMatches[0] ?? null);
+    setPreviousMatch(lastTeams ?? loadedMatches[0] ?? null);
 
     // Restore an in-progress live match when coming back from another page
     const snapshot = loadLiveMatchSnapshot();
@@ -129,6 +134,7 @@ export default function Match() {
       setNonStrikerId(snapshot.nonStrikerId ?? "");
       setBowlerId(snapshot.bowlerId ?? "");
       setPreviousBowlerId(snapshot.previousBowlerId ?? "");
+      setMatchStartedAt(snapshot.matchStartedAt ?? new Date().toISOString());
       setPhase("scoring");
       setIsMatchLive(true);
     } else {
@@ -171,6 +177,7 @@ export default function Match() {
         nonStrikerId,
         bowlerId,
         previousBowlerId,
+        matchStartedAt,
       });
     } else {
       setIsMatchLive(false);
@@ -199,6 +206,7 @@ export default function Match() {
     nonStrikerId,
     bowlerId,
     previousBowlerId,
+    matchStartedAt,
   ]);
 
   useEffect(() => {
@@ -291,6 +299,10 @@ export default function Match() {
   );
   const bowlerOverMap = useMemo(
     () => getBowlerOverMap(activeDeliveries),
+    [activeDeliveries],
+  );
+  const previousOverBowlerIds = useMemo(
+    () => getPreviousOverBowlerIds(activeDeliveries),
     [activeDeliveries],
   );
   const activeTotalOvers =
@@ -686,6 +698,25 @@ export default function Match() {
       firstBowlingRoster[0] ??
       "";
 
+    const startedIso = new Date().toISOString();
+    setMatchStartedAt(startedIso);
+    saveLastTeams({
+      locationId,
+      timeSlot,
+      totalOvers: oversNum,
+      jokerId: jokerId || null,
+      winnerSide: null,
+      sideA: {
+        captainId: captainAId,
+        displayName: sideAName,
+        playerIds: effectiveSideAIds,
+      },
+      sideB: {
+        captainId: captainBId,
+        displayName: sideBName,
+        playerIds: effectiveSideBIds,
+      },
+    });
     setFirstInningsSide(battingFirst);
     setCurrentInnings(1);
     setSuperOverCount(0);
@@ -708,7 +739,11 @@ export default function Match() {
     vibrate(30);
   }
 
-  function advanceAfterSecondInnings(inn2Runs, inn1Runs) {
+  function advanceAfterSecondInnings(
+    inn2Runs,
+    inn1Runs,
+    finalBalls2 = innings2Balls,
+  ) {
     if (inn2Runs === inn1Runs) {
       // Tie → loop into Super Over! Team that batted 2nd bats 1st in the Super Over.
       const nextSuperOverNumber = superOverCount + 1;
@@ -748,6 +783,7 @@ export default function Match() {
       return;
     }
 
+    autoSaveCompletedMatch(innings1Balls, finalBalls2);
     setPhase("summary");
     triggerTransitionAnimation("match", "Match Up!", "Match Complete");
   }
@@ -795,6 +831,14 @@ export default function Match() {
   }
 
   function recordDelivery(delivery, animLabel, animKind) {
+    if (
+      overUpAnim ||
+      duckAnim ||
+      newBowlerOverNumber !== null ||
+      newBatterPrompt !== null
+    ) {
+      return;
+    }
     if (delivery.isWicket && activeInnings.wickets >= activeMaxWickets) {
       return;
     }
@@ -849,7 +893,7 @@ export default function Match() {
         if (currentInnings === 1) {
           advanceToSecondInnings();
         } else {
-          advanceAfterSecondInnings(nextState.runs, innings1.runs);
+          advanceAfterSecondInnings(nextState.runs, innings1.runs, nextBalls);
         }
       });
       return;
@@ -979,16 +1023,20 @@ export default function Match() {
     setShowWicketTypeModal(true);
   }
 
-  function handleConfirmWicketType({ dismissalType, fielderId }) {
+  function handleConfirmWicketType({
+    dismissalType,
+    fielderId,
+    isKeeperCatch = false,
+  }) {
     setShowWicketTypeModal(false);
     const labelMap = {
-      CAUGHT: "W",
+      CAUGHT: isKeeperCatch ? "W (KC)" : "W",
       STUMPED: "W (ST)",
       BOWLED: "W",
       SELF_OUT: "W (HW)",
     };
     const titleMap = {
-      CAUGHT: "CAUGHT OUT!",
+      CAUGHT: isKeeperCatch ? "KEEPER CATCH!" : "CAUGHT OUT!",
       STUMPED: "STUMPED!",
       BOWLED: "BOWLED!",
       SELF_OUT: "SELF OUT!",
@@ -999,6 +1047,7 @@ export default function Match() {
         type: "WICKET",
         dismissalType,
         fielderId,
+        isKeeperCatch: Boolean(isKeeperCatch),
         runs: 0,
         isLegal: true,
         isWicket: true,
@@ -1162,47 +1211,85 @@ export default function Match() {
     }
   }
 
-  function buildMatchPayload() {
-    const sideAInnings = firstInningsSide === "SIDE_A" ? innings1 : innings2;
-    const sideBInnings = firstInningsSide === "SIDE_B" ? innings1 : innings2;
+  function buildMatchPayload(
+    balls1Override = innings1Balls,
+    balls2Override = innings2Balls,
+  ) {
+    const finalInn1 = computeInnings(
+      balls1Override,
+      null,
+      firstInningsMaxWickets,
+    );
+    const finalInn2 = computeInnings(
+      balls2Override,
+      finalInn1.runs,
+      secondInningsMaxWickets,
+    );
+    const sideAInnings = firstInningsSide === "SIDE_A" ? finalInn1 : finalInn2;
+    const sideBInnings = firstInningsSide === "SIDE_B" ? finalInn1 : finalInn2;
+    const resolvedWinnerSide =
+      sideAInnings.runs > sideBInnings.runs
+        ? "SIDE_A"
+        : sideBInnings.runs > sideAInnings.runs
+          ? "SIDE_B"
+          : "TIE";
+    const endedAtIso = new Date().toISOString();
+    const startedAtIso = matchStartedAt ?? endedAtIso;
+    const durationMinutes = Math.max(
+      1,
+      Math.round(
+        (new Date(endedAtIso).getTime() - new Date(startedAtIso).getTime()) /
+          60000,
+      ),
+    );
+
     const playerPerformances = mergePlayerPerformances(
-      innings1.playerStats,
-      innings2.playerStats,
+      finalInn1.playerStats,
+      finalInn2.playerStats,
       allMatchPlayerIds,
-      innings1.dismissals,
-      innings2.dismissals,
-      innings1.catches,
-      innings2.catches,
-      innings1.stumpings,
-      innings2.stumpings,
+      finalInn1.dismissals,
+      finalInn2.dismissals,
+      finalInn1.catches,
+      finalInn2.catches,
+      finalInn1.stumpings,
+      finalInn2.stumpings,
+      finalInn1.keeperCatches,
+      finalInn2.keeperCatches,
     );
 
     const innings1Performances = mergePlayerPerformances(
-      innings1.playerStats,
+      finalInn1.playerStats,
       {},
       allMatchPlayerIds,
-      innings1.dismissals,
+      finalInn1.dismissals,
       {},
-      innings1.catches,
+      finalInn1.catches,
       {},
-      innings1.stumpings,
+      finalInn1.stumpings,
+      {},
+      finalInn1.keeperCatches,
       {},
     );
 
     const innings2Performances = mergePlayerPerformances(
       {},
-      innings2.playerStats,
+      finalInn2.playerStats,
       allMatchPlayerIds,
       {},
-      innings2.dismissals,
+      finalInn2.dismissals,
       {},
-      innings2.catches,
+      finalInn2.catches,
       {},
-      innings2.stumpings,
+      finalInn2.stumpings,
+      {},
+      finalInn2.keeperCatches,
     );
 
     return {
-      date: new Date().toISOString(),
+      date: endedAtIso,
+      startedAt: startedAtIso,
+      endedAt: endedAtIso,
+      durationMinutes,
       locationId,
       timeSlot,
       durationHours: 0,
@@ -1210,7 +1297,7 @@ export default function Match() {
       totalOvers: Number(totalOvers),
       tossWinnerSide,
       firstInningsSide,
-      winnerSide: winnerInfo.side,
+      winnerSide: resolvedWinnerSide,
       jokerId: jokerId || null,
       sideA: {
         captainId: captainAId,
@@ -1229,18 +1316,28 @@ export default function Match() {
       playerPerformances,
       innings1Performances,
       innings2Performances,
-      innings1Balls,
-      innings2Balls,
+      innings1Balls: balls1Override,
+      innings2Balls: balls2Override,
     };
   }
 
-  function handleSaveMatch() {
+  function autoSaveCompletedMatch(
+    balls1Override = innings1Balls,
+    balls2Override = innings2Balls,
+  ) {
     if (savedMatchId) return;
-    const payload = buildMatchPayload();
+    const payload = buildMatchPayload(balls1Override, balls2Override);
     const updated = addMatch(payload);
     setSavedMatchId(updated[0]?.id ?? null);
-    setPreviousMatch(updated[0] ?? null);
-    vibrate([25, 30, 45]);
+    saveLastTeams(payload);
+    setPreviousMatch(payload);
+  }
+
+  function handleUnsaveMatch() {
+    if (!savedMatchId) return;
+    deleteMatch(savedMatchId);
+    setSavedMatchId(null);
+    vibrate(15);
   }
 
   function handleDownloadCurrentMatch() {
@@ -1335,15 +1432,15 @@ export default function Match() {
             </button>
           )}
 
-          <span className="rounded-xl border border-neutral-200 px-2.5 py-1.5 text-xs font-bold text-neutral-800 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
-            {phase === "setup"
-              ? `${totalOvers} Ov`
-              : phase === "scoring"
-                ? superOverCount > 0
+          {phase !== "summary" && (
+            <span className="rounded-xl border border-neutral-200 px-2.5 py-1.5 text-xs font-bold text-neutral-800 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
+              {phase === "setup"
+                ? `${totalOvers} Ov`
+                : superOverCount > 0
                   ? `SO #${superOverCount} · Inn ${currentInnings}`
-                  : `Inn ${currentInnings}`
-                : "Done"}
-          </span>
+                  : `Inn ${currentInnings}`}
+            </span>
+          )}
         </div>
       </div>
 
@@ -1443,7 +1540,7 @@ export default function Match() {
           }
           superOverCount={superOverCount}
           savedMatchId={savedMatchId}
-          onSaveMatch={handleSaveMatch}
+          onUnsaveMatch={handleUnsaveMatch}
           onDownloadMatch={handleDownloadCurrentMatch}
           onRequestDelete={() => {
             vibrate(30);
@@ -1522,6 +1619,7 @@ export default function Match() {
               .map((id) => playersById[id])
               .filter(Boolean)}
             previousBowlerId={previousBowlerId}
+            previousOverBowlerIds={previousOverBowlerIds}
             bowlerOverMap={bowlerOverMap}
             jokerId={jokerId}
             playerStats={activeInnings.playerStats}

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BiCricketBall } from "react-icons/bi";
 import { GiCricketBat } from "react-icons/gi";
 import {
@@ -95,6 +95,7 @@ export default function Players() {
   const [backgroundId, setBackgroundId] = useState(DEFAULT_AVATAR_COLOR);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [mePlayerId, setMePlayerIdState] = useState("");
+  const [sortBy, setSortBy] = useState("date"); // "date" | "name"
   const [error, setError] = useState("");
   const [playerToDelete, setPlayerToDelete] = useState(null);
 
@@ -103,6 +104,20 @@ export default function Players() {
     setMePlayerIdState(getMePlayerId());
     setHydrated(true);
   }, []);
+
+  const sortedPlayers = useMemo(() => {
+    const copy = [...players];
+    if (sortBy === "name") {
+      copy.sort((a, b) => a.name.localeCompare(b.name));
+    } else {
+      copy.sort((a, b) => {
+        const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tB - tA;
+      });
+    }
+    return copy;
+  }, [players, sortBy]);
 
   const selectedAvatar = getAvatarById(avatarId);
   const avatarBgColor = resolveAvatarBgColor(backgroundId);
@@ -373,9 +388,41 @@ export default function Players() {
 
       {/* Saved Players List */}
       <section>
-        <h2 className="mb-2.5 text-sm font-bold text-neutral-800 dark:text-white">
-          Saved Players
-        </h2>
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-neutral-800 dark:text-white">
+            Saved Players
+          </h2>
+          <div className="flex items-center gap-0.5 rounded-xl border border-neutral-200 bg-white p-0.5 dark:border-neutral-700 dark:bg-neutral-900">
+            <button
+              type="button"
+              onClick={() => {
+                vibrate(9);
+                setSortBy("date");
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition-all active:scale-95 ${
+                sortBy === "date"
+                  ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                  : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              }`}
+            >
+              Date Added
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                vibrate(9);
+                setSortBy("name");
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition-all active:scale-95 ${
+                sortBy === "name"
+                  ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                  : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              }`}
+            >
+              Name
+            </button>
+          </div>
+        </div>
 
         {!hydrated ? (
           <p className="rounded-2xl border border-neutral-200/80 bg-white/70 p-4 text-center text-xs text-neutral-500 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
@@ -387,7 +434,7 @@ export default function Players() {
           </p>
         ) : (
           <ul className="flex flex-col gap-2.5">
-            {players.map((player) => {
+            {sortedPlayers.map((player) => {
               const avatar = getAvatarById(player.avatarId);
               const playerBgColor = resolveAvatarBgColor(player.backgroundId);
 

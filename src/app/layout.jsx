@@ -11,6 +11,23 @@ export const metadata = {
   title: "Turf Tracker",
   description:
     "All players & Matches stats in one website designed specifically for Cherry & His friends",
+  icons: {
+    icon: "/images/logo.png",
+    shortcut: "/images/logo.png",
+    apple: "/images/logo.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Turf Tracker",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#171717" },
+  ],
 };
 
 export default function RootLayout({ children }) {

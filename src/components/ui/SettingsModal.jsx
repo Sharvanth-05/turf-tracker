@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BiCricketBall } from "react-icons/bi";
 import { GiCricketBat } from "react-icons/gi";
 import {
@@ -10,9 +11,11 @@ import {
   LuDownload,
   LuMonitor,
   LuMoon,
+  LuSearch,
   LuSun,
   LuUpload,
   LuUserPlus,
+  LuX,
 } from "react-icons/lu";
 import { PlayerAvatar } from "@/components/match/MatchPickers";
 import { useTheme } from "@/components/providers/ThemeProvider";
@@ -53,6 +56,7 @@ export default function SettingsModal({ open, onClose }) {
   const [statusMsg, setStatusMsg] = useState("");
   const [statusType, setStatusType] = useState("success");
   const [mustPickMePlayers, setMustPickMePlayers] = useState(null);
+  const [meSearchQuery, setMeSearchQuery] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +100,7 @@ export default function SettingsModal({ open, onClose }) {
         setMePlayerId("");
         setMePlayerIdState("");
         setStatusMsg("");
+        setMeSearchQuery("");
         setMustPickMePlayers(importedPlayers);
         vibrate([15, 30, 20]);
         return;
@@ -121,6 +126,7 @@ export default function SettingsModal({ open, onClose }) {
     setMePlayerId(playerId);
     setMePlayerIdState(playerId);
     setMustPickMePlayers(null);
+    setMeSearchQuery("");
     onClose();
     window.location.reload();
   }
@@ -128,6 +134,7 @@ export default function SettingsModal({ open, onClose }) {
   function handleCreateMePlayer() {
     vibrate(10);
     setMustPickMePlayers(null);
+    setMeSearchQuery("");
     onClose();
     router.push("/players");
   }
@@ -136,59 +143,105 @@ export default function SettingsModal({ open, onClose }) {
 
   // Non-dismissible post-import "Who are you on this phone?" picker
   if (mustPickMePlayers) {
-    return (
-      <div className="pointer-events-auto fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-        <div className="animate-modal-pop w-full max-w-sm rounded-3xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-          <h2 className="text-base font-black text-neutral-900 dark:text-white">
-            Who are you on this phone?
-          </h2>
-          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-            Every device needs its own{" "}
-            <strong className="text-neutral-800 dark:text-neutral-200">
-              Me
-            </strong>{" "}
-            player. Select yourself from the imported players or create a new
-            player.
-          </p>
+    const query = meSearchQuery.trim().toLowerCase();
+    const filteredMePlayers = query
+      ? mustPickMePlayers.filter(
+          (p) =>
+            p.name?.toLowerCase().includes(query) ||
+            p.roleTag?.toLowerCase().includes(query),
+        )
+      : mustPickMePlayers;
 
-          <ul className="mt-3.5 flex max-h-60 flex-col gap-2 overflow-y-auto pr-0.5">
-            {mustPickMePlayers.map((player) => (
-              <li key={player.id}>
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Who are you on this phone?"
+        className="pointer-events-auto fixed inset-0 z-70 flex items-start justify-center bg-black/60 px-4 pt-10 pb-6 backdrop-blur-xs"
+      >
+        <div className="animate-modal-pop flex max-h-[calc(100dvh-4rem)] w-full max-w-sm flex-col rounded-3xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
+          <div className="shrink-0">
+            <h2 className="text-base font-black text-neutral-900 dark:text-white">
+              Who are you on this phone?
+            </h2>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+              Every device needs its own{" "}
+              <strong className="text-neutral-800 dark:text-neutral-200">
+                Me
+              </strong>{" "}
+              player. Select yourself from the imported players or create a new
+              player.
+            </p>
+
+            {/* Search players */}
+            <div className="relative mt-3">
+              <LuSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-400" />
+              <input
+                type="text"
+                value={meSearchQuery}
+                onChange={(e) => setMeSearchQuery(e.target.value)}
+                placeholder="Search player name..."
+                aria-label="Search imported players"
+                className="w-full rounded-xl border border-neutral-200 bg-neutral-50 py-2 pr-8 pl-9 text-xs font-semibold text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
+              />
+              {meSearchQuery && (
                 <button
                   type="button"
-                  onClick={() => handlePickMeAfterImport(player.id)}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-2.5 text-left transition-all hover:bg-neutral-100 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800/80 dark:hover:bg-neutral-700"
+                  aria-label="Clear search"
+                  onClick={() => setMeSearchQuery("")}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                 >
-                  <PlayerAvatar player={player} size="size-10" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <RoleIcon
-                        roleTag={player.roleTag}
-                        className="size-3.5 text-neutral-700 dark:text-neutral-300"
-                      />
-                      <p className="truncate text-sm font-bold text-neutral-900 dark:text-neutral-200">
-                        {player.name}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-lime-400 px-2.5 py-1 text-[10px] font-black uppercase text-lime-950">
-                    This is Me
-                  </span>
+                  <LuX className="size-3.5" />
                 </button>
+              )}
+            </div>
+          </div>
+
+          <ul className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pr-0.5 pb-1">
+            {filteredMePlayers.length === 0 ? (
+              <li className="rounded-2xl border border-dashed border-neutral-200 py-6 text-center text-xs font-semibold text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+                No players match &ldquo;{meSearchQuery.trim()}&rdquo;
               </li>
-            ))}
+            ) : (
+              filteredMePlayers.map((player) => (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    onClick={() => handlePickMeAfterImport(player.id)}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-2.5 text-left transition-all hover:bg-neutral-100 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800/80 dark:hover:bg-neutral-700"
+                  >
+                    <PlayerAvatar player={player} size="size-10" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <RoleIcon
+                          roleTag={player.roleTag}
+                          className="size-3.5 text-neutral-700 dark:text-neutral-300"
+                        />
+                        <p className="truncate text-sm font-bold text-neutral-900 dark:text-neutral-200">
+                          {player.name}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-lime-400 px-2.5 py-1 text-[10px] font-black uppercase text-lime-950">
+                      This is Me
+                    </span>
+                  </button>
+                </li>
+              ))
+            )}
           </ul>
 
           <button
             type="button"
             onClick={handleCreateMePlayer}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-neutral-900 bg-neutral-900 py-2.5 text-xs font-bold text-white transition-transform active:scale-95 dark:border-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:inset-shadow-[0_0_6px] dark:inset-shadow-neutral-900/50"
+            className="mt-3 shrink-0 flex w-full items-center justify-center gap-2 rounded-xl border border-neutral-900 bg-neutral-900 py-2.5 text-xs font-bold text-white transition-transform active:scale-95 dark:border-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:inset-shadow-[0_0_6px] dark:inset-shadow-neutral-900/50"
           >
             <LuUserPlus className="size-4 text-lime-400 dark:text-lime-700" />
             <span>Create New Player as Me</span>
           </button>
         </div>
-      </div>
+      </div>,
+      document.body,
     );
   }
 

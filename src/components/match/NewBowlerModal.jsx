@@ -6,11 +6,21 @@ export default function NewBowlerModal({
   nextOverNumber,
   availableBowlers,
   previousBowlerId,
+  previousOverBowlerIds = [],
   bowlerOverMap = {},
   jokerId,
   playerStats,
   onSelect,
 }) {
+  const blockedIds =
+    previousOverBowlerIds.length > 0
+      ? previousOverBowlerIds
+      : previousBowlerId
+        ? [previousBowlerId]
+        : [];
+  const hasOtherOptions = availableBowlers.some(
+    (player) => !blockedIds.includes(player.id),
+  );
   return (
     <div
       role="dialog"
@@ -32,8 +42,8 @@ export default function NewBowlerModal({
         <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto">
           {availableBowlers.map((player) => {
             const stats = playerStats[player.id];
-            const isPrev = player.id === previousBowlerId;
-            const isDisabled = isPrev && availableBowlers.length > 1;
+            const isPrev = blockedIds.includes(player.id);
+            const isDisabled = isPrev && hasOtherOptions;
             const oversBowledList = bowlerOverMap[player.id] ?? [];
 
             return (

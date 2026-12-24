@@ -9,7 +9,7 @@ import {
   LocationAvatar,
   PlayerAvatar,
 } from "@/components/match/MatchPickers";
-import { WicketsIcon } from "@/components/stats/StatsCharts";
+import { AnimatedNumber, WicketsIcon } from "@/components/stats/StatsCharts";
 import { vibrate } from "@/components/ui/HoldDeleteModal";
 import { formatOvers, getOrdinal, RUN_OPTIONS } from "@/helpers/matchUtils";
 
@@ -148,13 +148,17 @@ export default function LiveScoring({
       if (!player) return null;
       const runs = stats?.runs ?? 0;
       const balls = stats?.ballsFaced ?? 0;
+      const fours = stats?.fours ?? 0;
+      const sixes = stats?.sixes ?? 0;
       const sr = balls > 0 ? Math.round((runs / balls) * 100) : 0;
       const detail = activeInnings.dismissalDetails?.[id] ?? {
         type: activeInnings.dismissals?.[id] ?? "BOWLED",
         fielderId: null,
         bowlerId: null,
+        isKeeperCatch: false,
       };
       const dismissalType = detail.type;
+      const isKeeperCatch = Boolean(detail.isKeeperCatch);
       const dismissal = DISMISSAL_LABELS[dismissalType] ?? "Out";
       const attributedPlayer =
         dismissalType === "CAUGHT" || dismissalType === "STUMPED"
@@ -171,9 +175,12 @@ export default function LiveScoring({
         player,
         runs,
         balls,
+        fours,
+        sixes,
         sr,
         dismissal,
         dismissalType,
+        isKeeperCatch,
         attributedPlayer,
       };
     })
@@ -262,7 +269,8 @@ export default function LiveScoring({
         {/* Center Highlight Score */}
         <div className="my-4 flex flex-col items-center text-center">
           <span className="text-6xl font-black leading-none tracking-tight text-white dark:text-neutral-950">
-            {activeInnings.runs}/{activeInnings.wickets}
+            <AnimatedNumber value={activeInnings.runs} duration={1100} />/
+            <AnimatedNumber value={activeInnings.wickets} duration={1100} />
           </span>
           {currentInnings === 2 && (
             <p className="mt-2.5 inline-block rounded-xl bg-lime-400 px-3 py-1 text-xs font-bold text-lime-950">
@@ -314,9 +322,17 @@ export default function LiveScoring({
                 Striker *
               </span>
               <span className="text-sm font-black leading-none text-neutral-900 dark:text-white">
-                {strikerStats ? strikerStats.runs : 0}
+                <AnimatedNumber
+                  value={strikerStats ? strikerStats.runs : 0}
+                  duration={1000}
+                />
                 <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  ({strikerStats ? strikerStats.ballsFaced : 0})
+                  (
+                  <AnimatedNumber
+                    value={strikerStats ? strikerStats.ballsFaced : 0}
+                    duration={1000}
+                  />
+                  )
                 </span>
               </span>
             </div>
@@ -347,9 +363,17 @@ export default function LiveScoring({
                 Non-Striker
               </span>
               <span className="text-sm font-black leading-none text-neutral-900 dark:text-white">
-                {nonStrikerStats ? nonStrikerStats.runs : 0}
+                <AnimatedNumber
+                  value={nonStrikerStats ? nonStrikerStats.runs : 0}
+                  duration={1000}
+                />
                 <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  ({nonStrikerStats ? nonStrikerStats.ballsFaced : 0})
+                  (
+                  <AnimatedNumber
+                    value={nonStrikerStats ? nonStrikerStats.ballsFaced : 0}
+                    duration={1000}
+                  />
+                  )
                 </span>
               </span>
             </div>
@@ -383,8 +407,15 @@ export default function LiveScoring({
                 )}
               </span>
               <span className="text-sm font-black leading-none text-neutral-900 dark:text-white">
-                {bowlerStats ? bowlerStats.runsConceded : 0}/
-                {bowlerStats ? bowlerStats.wickets : 0}
+                <AnimatedNumber
+                  value={bowlerStats ? bowlerStats.runsConceded : 0}
+                  duration={1000}
+                />
+                /
+                <AnimatedNumber
+                  value={bowlerStats ? bowlerStats.wickets : 0}
+                  duration={1000}
+                />
               </span>
             </div>
             <CustomPicker
@@ -611,9 +642,11 @@ export default function LiveScoring({
               <thead className="bg-neutral-50 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
                 <tr>
                   <th className="px-2.5 py-2">Batter</th>
-                  <th className="px-2 py-2">Out</th>
-                  <th className="px-2 py-2 text-right">R(B)</th>
-                  <th className="px-2.5 py-2 text-right">SR</th>
+                  <th className="px-1.5 py-2">Out</th>
+                  <th className="px-1.5 py-2 text-right">R(B)</th>
+                  <th className="px-1.5 py-2 text-right">SR</th>
+                  <th className="px-1.5 py-2 text-right">4&apos;s</th>
+                  <th className="px-2.5 py-2 text-right">6&apos;s</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
@@ -623,14 +656,19 @@ export default function LiveScoring({
                     player,
                     runs,
                     balls,
+                    fours,
+                    sixes,
                     sr,
                     dismissal,
                     dismissalType,
+                    isKeeperCatch,
                     attributedPlayer,
                   }) => {
                     const actionText =
                       dismissalType === "CAUGHT"
-                        ? "Caught by"
+                        ? isKeeperCatch
+                          ? "Keeper caught by"
+                          : "Caught by"
                         : dismissalType === "STUMPED"
                           ? "Stump by"
                           : dismissalType === "BOWLED"
@@ -642,7 +680,7 @@ export default function LiveScoring({
                         <td className="px-2.5 py-2">
                           <span className="flex items-center gap-1.5">
                             <PlayerAvatar player={player} size="size-6" />
-                            <span className="max-w-20.5 truncate font-semibold text-neutral-900">
+                            <span className="max-w-20 truncate font-semibold text-neutral-900 dark:text-white">
                               {player.name}
                             </span>
                             {id === jokerId && (
@@ -652,12 +690,16 @@ export default function LiveScoring({
                             )}
                           </span>
                         </td>
-                        <td className="px-2 py-2 text-[11px] font-semibold text-red-600 dark:text-red-400">
+                        <td className="px-1.5 py-2 text-[11px] font-semibold text-red-600 dark:text-red-400">
                           {dismissalType === "CAUGHT" ||
                           dismissalType === "STUMPED" ||
                           dismissalType === "BOWLED" ? (
-                            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                              <span>{actionText}</span>
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <span>
+                                {dismissalType === "CAUGHT" && isKeeperCatch
+                                  ? "WK caught"
+                                  : actionText}
+                              </span>
                               {attributedPlayer ? (
                                 <button
                                   type="button"
@@ -668,7 +710,7 @@ export default function LiveScoring({
                                       `${actionText} ${attributedPlayer.name}`,
                                     )
                                   }
-                                  className="shrink-0 rounded-full ring-1 ring-neutral-200 transition-transform active:scale-90"
+                                  className="shrink-0 rounded-full ring-1 ring-neutral-200 transition-transform active:scale-90 dark:ring-neutral-700"
                                 >
                                   <PlayerAvatar
                                     player={attributedPlayer}
@@ -695,14 +737,20 @@ export default function LiveScoring({
                             <span>{dismissal}</span>
                           )}
                         </td>
-                        <td className="px-2 py-2 text-right font-bold text-neutral-900">
+                        <td className="px-1.5 py-2 text-right font-bold text-neutral-900 dark:text-white whitespace-nowrap">
                           {runs}
                           <span className="text-[10px] font-normal text-neutral-400">
                             ({balls})
                           </span>
                         </td>
-                        <td className="px-2.5 py-2 text-right text-neutral-600">
+                        <td className="px-1.5 py-2 text-right text-neutral-600 dark:text-neutral-300">
                           {sr}
+                        </td>
+                        <td className="px-1.5 py-2 text-right font-bold text-fuchsia-700 dark:text-fuchsia-400">
+                          {fours}
+                        </td>
+                        <td className="px-2.5 py-2 text-right font-bold text-emerald-700 dark:text-emerald-400">
+                          {sixes}
                         </td>
                       </tr>
                     );

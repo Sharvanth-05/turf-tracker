@@ -36,25 +36,36 @@ export default function WicketTypeModal({
 }) {
   // Primary mode: "CAUGHT" | "BOWLED"
   const [mode, setMode] = useState("CAUGHT");
-  // Toggle inside Caught section: false = Caught, true = Stump Out
-  const [isStumpOut, setIsStumpOut] = useState(false);
+  // Sub-option inside Caught section: "CAUGHT" | "STUMPED" | "KEEPER_CATCH" (defaults to "CAUGHT")
+  const [caughtKind, setCaughtKind] = useState("CAUGHT");
   // Only allow Stump Out when at least one non-bowler fielder is available behind the wickets
   const canStumpOut = bowlingPlayers.some((player) => player.id !== bowler?.id);
-  const effectiveIsStumpOut = canStumpOut && isStumpOut;
-  // A bowler cannot stump off their own delivery
-  const fielderOptions = effectiveIsStumpOut
-    ? bowlingPlayers.filter((player) => player.id !== bowler?.id)
-    : bowlingPlayers;
+  const effectiveKind =
+    (caughtKind === "STUMPED" || caughtKind === "KEEPER_CATCH") && !canStumpOut
+      ? "CAUGHT"
+      : caughtKind;
+  const effectiveIsStumpOut = effectiveKind === "STUMPED";
+  const effectiveIsKeeperCatch = effectiveKind === "KEEPER_CATCH";
+  // A bowler cannot stump or take a keeper catch off their own delivery
+  const fielderOptions =
+    effectiveIsStumpOut || effectiveIsKeeperCatch
+      ? bowlingPlayers.filter((player) => player.id !== bowler?.id)
+      : bowlingPlayers;
 
   function handleSwitchMode(nextMode) {
     vibrate(20);
     setMode(nextMode);
   }
 
-  function handleToggleStump() {
-    if (!canStumpOut) return;
-    vibrate(25);
-    setIsStumpOut((prev) => !prev);
+  function handleSelectCaughtKind(nextKind) {
+    if (
+      (nextKind === "STUMPED" || nextKind === "KEEPER_CATCH") &&
+      !canStumpOut
+    ) {
+      return;
+    }
+    vibrate(9);
+    setCaughtKind(nextKind);
   }
 
   function handlePickFielder(fielderId) {
@@ -62,6 +73,7 @@ export default function WicketTypeModal({
     onConfirm({
       dismissalType: effectiveIsStumpOut ? "STUMPED" : "CAUGHT",
       fielderId,
+      isKeeperCatch: effectiveKind === "KEEPER_CATCH",
     });
   }
 
@@ -117,39 +129,64 @@ export default function WicketTypeModal({
           </button>
         </div>
 
-        {/* Caught Section: Toggle (Caught / Stump Out) + Bowling Team List */}
+        {/* Caught Section: Side-by-side Caught Out / Stump Out / Keeper Catch + Bowling Team List */}
         {mode === "CAUGHT" && (
           <div>
-            {canStumpOut && (
-              <div className="mb-3 flex items-center justify-between rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800/80">
-                <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                  {effectiveIsStumpOut ? "Stump Out" : "Caught Out"}
-                </span>
+            <div
+              className={`mb-3 grid gap-1.5 ${
+                canStumpOut ? "grid-cols-3" : "grid-cols-1"
+              }`}
+            >
+              <button
+                type="button"
+                aria-pressed={effectiveKind === "CAUGHT"}
+                onClick={() => handleSelectCaughtKind("CAUGHT")}
+                className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition-all active:scale-95 ${
+                  effectiveKind === "CAUGHT"
+                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+                    : "border-neutral-300 bg-transparent text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                }`}
+              >
+                Caught Out
+              </button>
+
+              {canStumpOut && (
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={effectiveIsStumpOut}
-                  aria-label="Toggle stump out"
-                  onClick={handleToggleStump}
-                  className={`relative flex h-7 w-12 items-center rounded-full p-1 transition-colors active:scale-95 ${
-                    effectiveIsStumpOut
-                      ? "bg-neutral-900 dark:bg-lime-500"
-                      : "bg-neutral-300 dark:bg-neutral-700"
+                  aria-pressed={effectiveKind === "STUMPED"}
+                  onClick={() => handleSelectCaughtKind("STUMPED")}
+                  className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition-all active:scale-95 ${
+                    effectiveKind === "STUMPED"
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+                      : "border-neutral-300 bg-transparent text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
                   }`}
                 >
-                  <span
-                    className={`size-5 rounded-full bg-white shadow transition-transform ${
-                      effectiveIsStumpOut ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
+                  Stump Out
                 </button>
-              </div>
-            )}
+              )}
+
+              {canStumpOut && (
+                <button
+                  type="button"
+                  aria-pressed={effectiveKind === "KEEPER_CATCH"}
+                  onClick={() => handleSelectCaughtKind("KEEPER_CATCH")}
+                  className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition-all active:scale-95 ${
+                    effectiveKind === "KEEPER_CATCH"
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+                      : "border-neutral-300 bg-transparent text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                  }`}
+                >
+                  Keeper Catch
+                </button>
+              )}
+            </div>
 
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {effectiveIsStumpOut
                 ? "Select who stumped"
-                : "Select who took the catch"}
+                : effectiveKind === "KEEPER_CATCH"
+                  ? "Select keeper who caught"
+                  : "Select who took the catch"}
             </p>
             <ul className="flex max-h-52 flex-col gap-1.5 overflow-y-auto pr-0.5">
               {fielderOptions.map((player) => (
@@ -171,7 +208,11 @@ export default function WicketTypeModal({
                       )}
                     </span>
                     <span className="shrink-0 text-[10px] font-bold uppercase text-neutral-400">
-                      {effectiveIsStumpOut ? "Stump" : "Catch"}
+                      {effectiveIsStumpOut
+                        ? "Stump"
+                        : effectiveKind === "KEEPER_CATCH"
+                          ? "WK Catch"
+                          : "Catch"}
                     </span>
                   </button>
                 </li>

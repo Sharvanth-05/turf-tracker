@@ -1,41 +1,81 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { GiCricketBat, GiGloves } from "react-icons/gi";
 import { LuZap } from "react-icons/lu";
 
-export function AnimatedNumber({ value, decimals = 0, duration = 550 }) {
-  const target = Number(value) || 0;
-  const [display, setDisplay] = useState(0);
-  const fromRef = useRef(0);
+const DIAL_DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+function DialDigit({ digit, duration }) {
+  const numericDigit = Number(digit);
+  const [activeDigit, setActiveDigit] = useState(0);
 
   useEffect(() => {
-    const startVal = fromRef.current;
-    const startTime = performance.now();
-    let rafId = null;
+    const rafId = requestAnimationFrame(() => {
+      setActiveDigit(numericDigit);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [numericDigit]);
 
-    const tick = (now) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      // Smooth easeOutCubic
-      const eased = 1 - (1 - progress) ** 3;
-      const current = startVal + (target - startVal) * eased;
-      setDisplay(current);
+  return (
+    <span
+      className="relative inline-block h-[1.12em] w-[0.62em] overflow-hidden align-baseline"
+      style={{
+        WebkitMaskImage:
+          "linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)",
+        maskImage:
+          "linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)",
+      }}
+    >
+      <span
+        className="flex flex-col will-change-transform"
+        style={{
+          transform: `translate3d(0, -${activeDigit * 10}%, 0)`,
+          transition: `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+        }}
+      >
+        {DIAL_DIGITS.map((d) => (
+          <span
+            key={d}
+            className="flex h-[1.12em] w-full items-center justify-center leading-none"
+          >
+            {d}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
 
-      if (progress < 1) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        fromRef.current = target;
-      }
-    };
+export function AnimatedNumber({ value, decimals = 0, duration = 1200 }) {
+  const target = Number(value) || 0;
+  const formatted =
+    decimals > 0 ? target.toFixed(decimals) : String(Math.round(target));
+  const chars = formatted.split("");
 
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [target, duration]);
-
-  return decimals > 0 ? display.toFixed(decimals) : String(Math.round(display));
+  return (
+    <span className="inline-flex items-baseline tabular-nums leading-none">
+      <span className="sr-only">{formatted}</span>
+      <span className="inline-flex items-baseline" aria-hidden="true">
+        {chars.map((char, idx) => {
+          const positionKey = chars.length - idx;
+          if (char >= "0" && char <= "9") {
+            return (
+              <DialDigit key={positionKey} digit={char} duration={duration} />
+            );
+          }
+          return (
+            <span
+              key={`sep-${positionKey}`}
+              className="inline-block leading-none"
+            >
+              {char}
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
 }
 
 export function WicketsIcon({ className = "size-4" }) {

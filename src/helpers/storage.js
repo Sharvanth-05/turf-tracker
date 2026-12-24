@@ -4,6 +4,7 @@ const STORAGE_KEYS = {
   matches: "turf-tracker:matches",
   mePlayerId: "turf-tracker:me-player-id",
   theme: "turf-tracker:theme",
+  lastTeams: "turf-tracker:last-teams",
 };
 
 function isBrowser() {
@@ -57,6 +58,7 @@ export function addPlayer({ name, roleTag, avatarId, backgroundId }) {
     roleTag,
     avatarId,
     backgroundId,
+    createdAt: new Date().toISOString(),
   };
   const updated = [newPlayer, ...players];
   writeList(STORAGE_KEYS.players, updated);
@@ -146,6 +148,29 @@ export function deleteMatch(id) {
   const updated = getMatches().filter((match) => match.id !== id);
   writeList(STORAGE_KEYS.matches, updated);
   return updated;
+}
+
+// --- Last Played Teams Preference (persists even if a match is not saved) ---
+
+export function getLastTeams() {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.lastTeams);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastTeams(data) {
+  if (!isBrowser()) return;
+  try {
+    if (data) {
+      window.localStorage.setItem(STORAGE_KEYS.lastTeams, JSON.stringify(data));
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function exportPlayerData(playerId) {

@@ -21,6 +21,24 @@ html.dark {
   color-scheme: dark;
 }
 
+/* Lock background scrolling & touch interaction whenever any modal dialog is open */
+html:has([role="dialog"][aria-modal="true"]),
+body:has([role="dialog"][aria-modal="true"]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+[role="dialog"][aria-modal="true"] {
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+
+[role="dialog"][aria-modal="true"] > div,
+[role="dialog"][aria-modal="true"] > form {
+  touch-action: auto;
+  overscroll-behavior: contain;
+}
+
 @keyframes ball-tick-bounce {
   0% {
     opacity: 0;

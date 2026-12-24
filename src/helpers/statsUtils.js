@@ -54,6 +54,8 @@ function resolveMatchPerformance(match, playerId, filter) {
         {},
         inn1.stumpings,
         {},
+        inn1.keeperCatches,
+        {},
       );
       return { perf: merged[playerId] ?? null, fromInningsMap: true };
     }
@@ -68,6 +70,8 @@ function resolveMatchPerformance(match, playerId, filter) {
         inn2.catches,
         {},
         inn2.stumpings,
+        {},
+        inn2.keeperCatches,
       );
       return { perf: merged[playerId] ?? null, fromInningsMap: true };
     }
@@ -81,6 +85,8 @@ function resolveMatchPerformance(match, playerId, filter) {
       inn2.catches,
       inn1.stumpings,
       inn2.stumpings,
+      inn1.keeperCatches,
+      inn2.keeperCatches,
     );
     return { perf: merged[playerId] ?? null, fromInningsMap: true };
   }
@@ -123,6 +129,8 @@ function hasPlayerInningsActivity(perf) {
 
 export function computePlayerStats(playerId, matches, filter = "overall") {
   let matchesPlayed = 0;
+  let matchesBatted = 0;
+  let matchesBowled = 0;
   let totalRuns = 0;
   let totalBallsFaced = 0;
   let totalBallsFacedAll = 0;
@@ -159,6 +167,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
   let totalRunsFromNoBalls = 0;
   let totalRunsFromDeadBalls = 0;
   let totalCatches = 0;
+  let totalKeeperCatches = 0;
   let totalStumpings = 0;
   let notOuts = 0;
   let matchesCaptained = 0;
@@ -242,15 +251,24 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     const runsFromNoBalls = Number(perf?.runsFromNoBalls ?? 0);
     const runsFromDeadBalls = Number(perf?.runsFromDeadBalls ?? 0);
     const catches = Number(perf?.catches ?? 0);
+    const keeperCatches = Number(perf?.keeperCatches ?? 0);
     const stumpings = Number(perf?.stumpings ?? 0);
     const notOut = Boolean(perf?.notOut);
     const dismissalType = perf?.dismissalType ?? null;
+
+    if (ballsFaced > 0 || ballsFacedAll > 0 || Boolean(dismissalType)) {
+      matchesBatted += 1;
+    }
+    if (legalBallsBowled > 0 || ballsBowledAll > 0 || oversBowled > 0) {
+      matchesBowled += 1;
+    }
 
     if (dismissalType && dismissalType in dismissalCounts) {
       dismissalCounts[dismissalType] += 1;
     }
     if (notOut) notOuts += 1;
     totalCatches += catches;
+    totalKeeperCatches += keeperCatches;
     totalStumpings += stumpings;
 
     totalRuns += runs;
@@ -338,6 +356,8 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
 
   return {
     matchesPlayed,
+    matchesBatted,
+    matchesBowled,
     totalRuns,
     totalBallsFaced,
     totalBallsFacedAll,
@@ -376,6 +396,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalRunsFromNoBalls,
     totalRunsFromDeadBalls,
     totalCatches,
+    totalKeeperCatches,
     totalStumpings,
     notOuts,
     economyRate,
