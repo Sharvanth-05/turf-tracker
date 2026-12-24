@@ -4,7 +4,8 @@ import Footer from "@/components/ui/Footer";
 import Header from "@/components/ui/Header";
 import { googleSans } from "@/helpers/fonts";
 import "./globals.css";
-import { Analytics } from "@vercel/analytics/next" 
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 export const metadata = {
   title: "Turf Tracker",
@@ -26,6 +27,7 @@ export default function RootLayout({ children }) {
           </LiveMatchProvider>
         </ThemeProvider>
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
