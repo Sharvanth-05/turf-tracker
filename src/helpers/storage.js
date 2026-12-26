@@ -5,6 +5,7 @@ const STORAGE_KEYS = {
   mePlayerId: "turf-tracker:me-player-id",
   theme: "turf-tracker:theme",
   lastTeams: "turf-tracker:last-teams",
+  defaultLocationId: "turf-tracker:default-location-id",
 };
 
 function isBrowser() {
@@ -121,9 +122,34 @@ export function addLocation({
   return updated;
 }
 
+export function getDefaultLocationId() {
+  if (!isBrowser()) return "";
+  try {
+    return window.localStorage.getItem(STORAGE_KEYS.defaultLocationId) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setDefaultLocationId(locationId) {
+  if (!isBrowser()) return;
+  try {
+    if (locationId) {
+      window.localStorage.setItem(STORAGE_KEYS.defaultLocationId, locationId);
+    } else {
+      window.localStorage.removeItem(STORAGE_KEYS.defaultLocationId);
+    }
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
 export function deleteLocation(id) {
   const updated = getLocations().filter((location) => location.id !== id);
   writeList(STORAGE_KEYS.locations, updated);
+  if (getDefaultLocationId() === id) {
+    setDefaultLocationId("");
+  }
   return updated;
 }
 

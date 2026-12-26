@@ -181,16 +181,17 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
     const d = entry.date || "—";
     if (dateCounts[d] > 1) {
       dateSeen[d] = (dateSeen[d] ?? 0) + 1;
-      return { ...entry, axisLabel: `M${dateSeen[d]}` };
+      return { ...entry, axisLabel: `M${dateSeen[d]}`, subDate: d };
     }
-    return { ...entry, axisLabel: d };
+    return { ...entry, axisLabel: d, subDate: null };
   });
 
+  const hasSubDates = labeledRecent.some((entry) => Boolean(entry.subDate));
   const width = 320;
-  const height = 132;
+  const height = hasSubDates ? 144 : 132;
   const padX = 22;
   const padTop = 26;
-  const padBottom = 26;
+  const padBottom = hasSubDates ? 36 : 26;
   const innerW = width - padX * 2;
   const innerH = height - padTop - padBottom;
 
@@ -284,7 +285,7 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
             </text>
             <text
               x={pt.x}
-              y={height - 6}
+              y={hasSubDates ? height - 17 : height - 6}
               textAnchor="middle"
               fontSize="9.5"
               fontWeight="600"
@@ -292,6 +293,18 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
             >
               {pt.axisLabel}
             </text>
+            {pt.subDate && (
+              <text
+                x={pt.x}
+                y={height - 5}
+                textAnchor="middle"
+                fontSize="8"
+                fontWeight="500"
+                className="fill-neutral-400/80 dark:fill-neutral-500"
+              >
+                {pt.subDate}
+              </text>
+            )}
           </g>
         );
       })}

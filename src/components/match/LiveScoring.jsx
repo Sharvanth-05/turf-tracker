@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { BiCricketBall } from "react-icons/bi";
 import { GiCricketBat } from "react-icons/gi";
-import { LuArrowLeftRight, LuCrown, LuRotateCcw, LuZap } from "react-icons/lu";
+import {
+  LuArrowLeftRight,
+  LuChevronDown,
+  LuCrown,
+  LuRotateCcw,
+  LuZap,
+} from "react-icons/lu";
 import {
   CustomPicker,
   LocationAvatar,
@@ -46,6 +52,8 @@ export default function LiveScoring({
   captainB,
   battingSide,
   selectedLocation,
+  locations = [],
+  onChangeLocation,
   currentInnings,
   totalOvers,
   activeInnings,
@@ -62,6 +70,7 @@ export default function LiveScoring({
   bowlerId,
   setBowlerId,
   previousBowlerId,
+  previousOverBowlerIds = [],
   batterOptions,
   bowlerOptions,
   outPlayerIds,
@@ -89,6 +98,7 @@ export default function LiveScoring({
   const overScrollRef = useRef(null);
   const infoTimerRef = useRef(null);
   const [dismissalInfoMsg, setDismissalInfoMsg] = useState("");
+  const [showLocationMenu, setShowLocationMenu] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -104,7 +114,12 @@ export default function LiveScoring({
       setDismissalInfoMsg("");
     }, 2800);
   }
-  const legalInCurrentOver = currentOverBalls.filter((b) => b.isLegal).length;
+  const legalInCurrentOver = activeInnings.legalBalls % 6;
+  const completedOverShown =
+    legalInCurrentOver === 0 &&
+    activeInnings.legalBalls > 0 &&
+    currentOverBalls.filter((b) => b.isLegal).length === 6;
+  const displayLegalInOver = completedOverShown ? 6 : legalInCurrentOver;
   const distinctBowlersInOver = new Set(
     currentOverBalls
       .filter((b) => b.isLegal && b.bowlerId)
@@ -113,10 +128,34 @@ export default function LiveScoring({
   const isBabyOver = distinctBowlersInOver.size > 1;
   // Bowler can only be changed BEFORE the over starts (0/6) or right BEFORE the 4th ball (3/6 = Baby Over)
   const canChangeBowler = legalInCurrentOver === 0 || legalInCurrentOver === 3;
-  const activeOverNumber =
-    legalInCurrentOver === 0 && activeInnings.legalBalls > 0
-      ? Math.min(totalOvers, Math.floor(activeInnings.legalBalls / 6) + 1)
-      : Math.floor(activeInnings.legalBalls / 6) + 1;
+  const rawBlockedBowlerIds = Array.from(
+    new Set([
+      strikerId,
+      nonStrikerId,
+      previousBowlerId,
+      ...previousOverBowlerIds,
+    ]),
+  ).filter(Boolean);
+  const hasOtherInlineBowlers = bowlingRosterIds.some(
+    (id) => !rawBlockedBowlerIds.includes(id),
+  );
+  // Don't block previous-over bowlers when only 2 (or fewer) players are available on the bowling team
+  const blockedBowlerIds =
+    bowlingRosterIds.length > 2 && hasOtherInlineBowlers
+      ? rawBlockedBowlerIds
+      : [strikerId, nonStrikerId].filter(Boolean);
+  const oversBowledDecimal = activeInnings.legalBalls / 6;
+  const currentRunRate =
+    oversBowledDecimal > 0
+      ? (activeInnings.runs / oversBowledDecimal).toFixed(2)
+      : "0.00";
+  const requiredRunRate =
+    currentInnings === 2 && ballsLeft > 0
+      ? (Math.max(0, runsNeeded) / (ballsLeft / 6)).toFixed(2)
+      : null;
+  const activeOverNumber = completedOverShown
+    ? Math.max(1, Math.floor(activeInnings.legalBalls / 6))
+    : Math.min(totalOvers, Math.floor(activeInnings.legalBalls / 6) + 1);
   const currentBowlerName = playersById[bowlerId]?.name ?? "";
 
   const bowlingRows = bowlingRosterIds
@@ -266,12 +305,32 @@ export default function LiveScoring({
           </div>
         </div>
 
-        {/* Center Highlight Score */}
+        {/* Center Highlight Score with CRR (left) and RRR (right) */}
         <div className="my-4 flex flex-col items-center text-center">
-          <span className="text-6xl font-black leading-none tracking-tight text-white dark:text-neutral-950">
-            <AnimatedNumber value={activeInnings.runs} duration={1100} />/
-            <AnimatedNumber value={activeInnings.wickets} duration={1100} />
-          </span>
+          <div className="flex w-full items-center justify-between gap-2">
+            <div className="flex min-w-14 flex-col items-start text-left">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-600">
+                CRR
+              </span>
+              <span className="text-sm font-black tabular-nums text-lime-400 dark:text-lime-700">
+                {currentRunRate}
+              </span>
+            </div>
+
+            <span className="text-6xl font-black leading-none tracking-tight text-white dark:text-neutral-950">
+              <AnimatedNumber value={activeInnings.runs} duration={1100} />/
+              <AnimatedNumber value={activeInnings.wickets} duration={1100} />
+            </span>
+
+            <div className="flex min-w-14 flex-col items-end text-right">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-600">
+                RRR
+              </span>
+              <span className="text-sm font-black tabular-nums text-amber-400 dark:text-amber-700">
+                {requiredRunRate ?? "—"}
+              </span>
+            </div>
+          </div>
           {currentInnings === 2 && (
             <p className="mt-2.5 inline-block rounded-xl bg-lime-400 px-3 py-1 text-xs font-bold text-lime-950">
               Target {targetRuns} · Need {runsNeeded} off {ballsLeft} ball
@@ -282,9 +341,67 @@ export default function LiveScoring({
 
         {/* Bottom Row: Location + Undo | Bowler Status | Overs */}
         <div className="flex items-end justify-between gap-2">
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="relative flex shrink-0 items-center gap-2">
             {selectedLocation && (
-              <LocationAvatar location={selectedLocation} size="size-8" />
+              <button
+                type="button"
+                onClick={() => {
+                  vibrate(9);
+                  setShowLocationMenu((prev) => !prev);
+                }}
+                aria-label="Change ground"
+                aria-expanded={showLocationMenu}
+                className="flex items-center gap-0.5 rounded-xl pr-1 transition-transform active:scale-95"
+              >
+                <LocationAvatar location={selectedLocation} size="size-8" />
+                {locations.length > 1 && (
+                  <LuChevronDown
+                    className={`size-3.5 text-neutral-300 transition-transform dark:text-neutral-700 ${
+                      showLocationMenu ? "rotate-180" : ""
+                    }`}
+                  />
+                )}
+              </button>
+            )}
+            {showLocationMenu && locations.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close ground picker"
+                  onClick={() => setShowLocationMenu(false)}
+                  className="fixed inset-0 z-30 cursor-default bg-transparent"
+                />
+                <div className="absolute bottom-full left-0 z-40 mb-2 w-52 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
+                  <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-neutral-400">
+                    Switch Ground
+                  </p>
+                  <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                    {locations.map((loc) => {
+                      const active = loc.id === selectedLocation?.id;
+                      return (
+                        <li key={loc.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              vibrate(12);
+                              onChangeLocation?.(loc.id);
+                              setShowLocationMenu(false);
+                            }}
+                            className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs font-bold transition-colors ${
+                              active
+                                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                                : "text-neutral-800 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                            }`}
+                          >
+                            <LocationAvatar location={loc} size="size-6" />
+                            <span className="truncate">{loc.name}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </>
             )}
             <button
               type="button"
@@ -423,9 +540,7 @@ export default function LiveScoring({
               options={bowlerOptions}
               disabled={!canChangeBowler}
               disabledValues={
-                bowlingRosterIds.length > 1
-                  ? [strikerId, nonStrikerId, previousBowlerId].filter(Boolean)
-                  : []
+                bowlingRosterIds.length > 1 ? blockedBowlerIds : []
               }
               onChange={setBowlerId}
               placeholder="Bowler"
@@ -439,7 +554,7 @@ export default function LiveScoring({
                 {isBabyOver ? "Baby Over" : "This Over"}
               </span>
               <span className="text-[10px] font-semibold text-neutral-400 dark:text-neutral-300">
-                {legalInCurrentOver}/6
+                {displayLegalInOver}/6
               </span>
             </div>
             <div
@@ -549,8 +664,9 @@ export default function LiveScoring({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
+            disabled={Boolean(pendingExtraType)}
             onClick={onWideTap}
-            className="flex h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white text-xs font-bold text-neutral-800 transition-transform active:scale-90 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+            className="flex h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white text-xs font-bold text-neutral-800 transition-transform active:scale-90 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
           >
             WD
           </button>

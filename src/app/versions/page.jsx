@@ -33,7 +33,7 @@ const CHANGE_SECTIONS = [
 export default function VersionsPage() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24">
-      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white/85 px-4 pt-4 pb-2.5 backdrop-blur-xs dark:bg-neutral-900/85">
+      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <Link
           href="/"
           aria-label="Home"

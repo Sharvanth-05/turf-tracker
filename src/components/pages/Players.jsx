@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BiCricketBall } from "react-icons/bi";
 import { GiCricketBat } from "react-icons/gi";
+import { LuSearch, LuX } from "react-icons/lu";
 import {
   PiArrowLeftBold,
   PiPencilSimpleBold,
@@ -96,6 +97,7 @@ export default function Players() {
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [mePlayerId, setMePlayerIdState] = useState("");
   const [sortBy, setSortBy] = useState("date"); // "date" | "name"
+  const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState("");
   const [playerToDelete, setPlayerToDelete] = useState(null);
 
@@ -106,7 +108,14 @@ export default function Players() {
   }, []);
 
   const sortedPlayers = useMemo(() => {
-    const copy = [...players];
+    const query = searchQuery.trim().toLowerCase();
+    const copy = query
+      ? players.filter(
+          (p) =>
+            p.name?.toLowerCase().includes(query) ||
+            p.roleTag?.toLowerCase().includes(query),
+        )
+      : [...players];
     if (sortBy === "name") {
       copy.sort((a, b) => a.name.localeCompare(b.name));
     } else {
@@ -117,7 +126,7 @@ export default function Players() {
       });
     }
     return copy;
-  }, [players, sortBy]);
+  }, [players, sortBy, searchQuery]);
 
   const selectedAvatar = getAvatarById(avatarId);
   const avatarBgColor = resolveAvatarBgColor(backgroundId);
@@ -178,7 +187,7 @@ export default function Players() {
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24">
-      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white/85 px-4 pt-4 pb-2.5 backdrop-blur-xs dark:bg-neutral-900/85">
+      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <Link
           href="/"
           className="flex items-center gap-1.5 rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-800 backdrop-blur-xs transition-transform active:scale-95 dark:border-neutral-700 dark:text-neutral-200"
@@ -424,16 +433,45 @@ export default function Players() {
           </div>
         </div>
 
+        {/* Search box */}
+        {players.length > 0 && (
+          <div className="relative mb-3">
+            <LuSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search players..."
+              aria-label="Search players"
+              className="w-full rounded-xl border border-neutral-200 bg-neutral-50 py-2 pr-8 pl-9 text-xs font-semibold text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchQuery("")}
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+              >
+                <LuX className="size-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         {!hydrated ? (
-          <p className="rounded-2xl border border-neutral-200/80 bg-white/70 p-4 text-center text-xs text-neutral-500 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+          <p className="rounded-2xl border border-neutral-200/80 bg-white/70 p-4 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
             Loading players...
           </p>
         ) : players.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-neutral-300 bg-white/70 p-5 text-center text-xs text-neutral-500 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+          <p className="rounded-2xl border border-dashed border-neutral-300 bg-white/70 p-5 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
             No players yet. Add your squad above to start tracking matches.
           </p>
+        ) : sortedPlayers.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-neutral-300 bg-white/70 p-5 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+            No players match &ldquo;{searchQuery.trim()}&rdquo;.
+          </p>
         ) : (
-          <ul className="flex flex-col gap-2.5">
+          <ul className="grid grid-cols-2 gap-2">
             {sortedPlayers.map((player) => {
               const avatar = getAvatarById(player.avatarId);
               const playerBgColor = resolveAvatarBgColor(player.backgroundId);
@@ -441,51 +479,56 @@ export default function Players() {
               return (
                 <li
                   key={player.id}
-                  className="flex items-center gap-3 rounded-2xl border border-neutral-200 p-3 backdrop-blur-xs dark:border-neutral-700"
+                  className="flex items-center gap-2 rounded-xl border border-neutral-200 px-2 py-1.5 dark:border-neutral-700"
                 >
                   <div
                     style={{ backgroundColor: playerBgColor }}
-                    className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-neutral-200 text-white dark:border-neutral-700"
+                    className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 text-white dark:border-neutral-700"
                   >
                     <AvatarGraphic avatar={avatar} />
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <p
+                      title={player.name}
+                      className="truncate text-xs font-bold leading-tight text-neutral-900 dark:text-neutral-200"
+                    >
+                      {player.name}
+                    </p>
+                    <div className="mt-0.5 flex items-center gap-1">
                       <RoleIcon
                         roleTag={player.roleTag}
-                        className="size-4 shrink-0 text-neutral-700 dark:text-neutral-300"
+                        className="size-3 shrink-0 text-neutral-600 dark:text-neutral-400"
                       />
-                      <p className="truncate text-sm font-bold leading-tight text-neutral-900 dark:text-neutral-200">
-                        {player.name}
-                      </p>
                       {mePlayerId === player.id && (
-                        <span className="shrink-0 rounded-full bg-lime-400 px-2 py-0.5 text-[10px] font-black uppercase text-lime-950">
+                        <span className="shrink-0 rounded-full bg-lime-400 px-1 py-px text-[8px] font-black uppercase text-lime-950">
                           Me
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {!mePlayerId && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    {!mePlayerId && (
+                      <button
+                        type="button"
+                        aria-pressed={false}
+                        onClick={() => handleToggleMeForPlayer(player.id)}
+                        className="flex h-7 items-center justify-center rounded-lg border border-neutral-200 px-1.5 text-[9px] font-bold text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                      >
+                        Me
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      aria-pressed={false}
-                      onClick={() => handleToggleMeForPlayer(player.id)}
-                      className="flex h-12 shrink-0 items-center justify-center rounded-xl border border-neutral-200 px-3 text-[11px] font-bold text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                      onClick={() => openDeleteModal(player)}
+                      aria-label={`Delete ${player.name}`}
+                      className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 transition-transform hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                     >
-                      Me
+                      <PiTrashBold className="size-3.5" />
                     </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => openDeleteModal(player)}
-                    aria-label={`Delete ${player.name}`}
-                    className="flex h-12 shrink-0 items-center justify-center rounded-xl border border-neutral-200 px-2.5 text-neutral-700 transition-transform hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                  >
-                    <PiTrashBold className="size-4.5" />
-                  </button>
+                  </div>
                 </li>
               );
             })}

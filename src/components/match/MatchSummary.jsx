@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { LuCheck, LuPlus, LuSave } from "react-icons/lu";
+import { LuCheck, LuPlus } from "react-icons/lu";
 import { PiDownloadSimpleBold, PiTrashBold } from "react-icons/pi";
 import { cookie } from "@/helpers/fonts";
 import { getAvatarById, resolveAvatarBgColor } from "@/helpers/presets";
@@ -10,8 +10,6 @@ export default function MatchSummary({
   winnerInfo,
   winningCaptain,
   superOverCount,
-  savedMatchId,
-  onUnsaveMatch,
   onDownloadMatch,
   onRequestDelete,
   onNewMatch,
@@ -53,36 +51,20 @@ export default function MatchSummary({
       </p>
       <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-lime-100 px-2.5 py-0.5 text-[10px] font-bold text-lime-900 dark:bg-lime-950/60 dark:text-lime-300">
         <LuCheck className="size-3" />
-        <span>
-          {savedMatchId ? "Saved automatically" : "Not saved (discarded)"}
-        </span>
+        <span>Match saved automatically</span>
       </p>
 
-      {/* 3 buttons side by side: Don't Save (when auto-saved), Download, Delete */}
+      {/* Download & Delete buttons */}
       <div className="mt-6 flex items-center justify-center gap-2.5">
-        {savedMatchId ? (
-          <button
-            type="button"
-            onClick={onUnsaveMatch}
-            className="flex h-11 items-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-          >
-            <LuSave className="size-4.5" />
-            <span>Don&apos;t Save</span>
-          </button>
-        ) : (
-          <span className="flex h-11 items-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-100 px-4 text-sm font-semibold text-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400">
-            Not Saved
-          </span>
-        )}
-
         <button
           type="button"
           onClick={onDownloadMatch}
           aria-label="Download match data"
           title="Download match data"
-          className="flex size-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+          className="flex h-11 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
         >
-          <PiDownloadSimpleBold className="size-5" />
+          <PiDownloadSimpleBold className="size-4.5" />
+          <span>Download</span>
         </button>
 
         <button

@@ -166,8 +166,10 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
   let totalStumpedWickets = 0;
   let totalRunsFromNoBalls = 0;
   let totalRunsFromDeadBalls = 0;
+  let totalMaidenOvers = 0;
   let totalCatches = 0;
   let totalKeeperCatches = 0;
+  let totalDucks = 0;
   let totalStumpings = 0;
   let notOuts = 0;
   let matchesCaptained = 0;
@@ -250,6 +252,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     const stumpedWickets = Number(perf?.stumpedWickets ?? 0);
     const runsFromNoBalls = Number(perf?.runsFromNoBalls ?? 0);
     const runsFromDeadBalls = Number(perf?.runsFromDeadBalls ?? 0);
+    const maidenOvers = Number(perf?.maidenOvers ?? 0);
     const catches = Number(perf?.catches ?? 0);
     const keeperCatches = Number(perf?.keeperCatches ?? 0);
     const stumpings = Number(perf?.stumpings ?? 0);
@@ -258,6 +261,9 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
 
     if (ballsFaced > 0 || ballsFacedAll > 0 || Boolean(dismissalType)) {
       matchesBatted += 1;
+    }
+    if (dismissalType && runs === 0) {
+      totalDucks += 1;
     }
     if (legalBallsBowled > 0 || ballsBowledAll > 0 || oversBowled > 0) {
       matchesBowled += 1;
@@ -306,6 +312,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalStumpedWickets += stumpedWickets;
     totalRunsFromNoBalls += runsFromNoBalls;
     totalRunsFromDeadBalls += runsFromDeadBalls;
+    totalMaidenOvers += maidenOvers;
 
     if (
       !isJoker &&
@@ -395,8 +402,10 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalStumpedWickets,
     totalRunsFromNoBalls,
     totalRunsFromDeadBalls,
+    totalMaidenOvers,
     totalCatches,
     totalKeeperCatches,
+    totalDucks,
     totalStumpings,
     notOuts,
     economyRate,
@@ -471,7 +480,7 @@ export function computeOverallTotals(matches) {
   };
 }
 
-export function computeLocationStats(locations, matches) {
+export function computeLocationStats(locations, matches, defaultHours = 2) {
   const map = new Map();
   for (const loc of locations) {
     map.set(loc.id, {
@@ -483,6 +492,13 @@ export function computeLocationStats(locations, matches) {
       sideAWins: 0,
       sideBWins: 0,
       ties: 0,
+      totalRuns: 0,
+      totalWickets: 0,
+      totalCatches: 0,
+      highestScore: 0,
+      avgTeamScore: 0,
+      _inningsCount: 0,
+      _sessions: new Map(),
     });
   }
 
@@ -490,12 +506,64 @@ export function computeLocationStats(locations, matches) {
     const entry = map.get(match.locationId);
     if (!entry) continue;
     entry.matchesPlayed += 1;
-    entry.totalSpent += Number(match.totalCost ?? 0);
     if (match.timeSlot === "BEFORE_6PM") entry.dayMatches += 1;
     else if (match.timeSlot === "AFTER_6PM") entry.nightMatches += 1;
     if (match.winnerSide === "SIDE_A") entry.sideAWins += 1;
     else if (match.winnerSide === "SIDE_B") entry.sideBWins += 1;
     else entry.ties += 1;
+
+    const scoreA = Number(match.sideA?.score ?? 0);
+    const scoreB = Number(match.sideB?.score ?? 0);
+    const wktsA = Number(match.sideA?.wickets ?? 0);
+    const wktsB = Number(match.sideB?.wickets ?? 0);
+    entry.totalRuns += scoreA + scoreB;
+    entry.totalWickets += wktsA + wktsB;
+    if (match.playerPerformances) {
+      for (const perf of Object.values(match.playerPerformances)) {
+        entry.totalCatches += Number(perf?.catches ?? 0);
+      }
+    }
+    entry.highestScore = Math.max(entry.highestScore, scoreA, scoreB);
+    entry._inningsCount += 2;
+
+    if (match.totalCost) {
+      entry.totalSpent += Number(match.totalCost);
+    } else {
+      const refIso = match.startedAt || match.date;
+      if (refIso) {
+        const d = new Date(refIso);
+        if (!Number.isNaN(d.getTime())) {
+          const dateKey = d.toISOString().slice(0, 10);
+          const startMinutes = d.getHours() * 60 + d.getMinutes();
+          const prev = entry._sessions.get(dateKey);
+          if (prev === undefined || startMinutes < prev) {
+            entry._sessions.set(dateKey, startMinutes);
+          }
+        }
+      }
+    }
+  }
+
+  for (const entry of map.values()) {
+    const dayRate = Number(entry.location.rateBefore6PM ?? 0);
+    const nightRate = Number(entry.location.rateAfter6PM ?? 0);
+    const cutoff = 18 * 60;
+    for (const startMinutes of entry._sessions.values()) {
+      const endMinutes = startMinutes + Math.round(defaultHours * 60);
+      const beforeMin = Math.max(
+        0,
+        Math.min(endMinutes, cutoff) - startMinutes,
+      );
+      const afterMin = Math.max(0, endMinutes - Math.max(startMinutes, cutoff));
+      entry.totalSpent += Math.round((beforeMin / 60) * dayRate);
+      entry.totalSpent += Math.round((afterMin / 60) * nightRate);
+    }
+    entry.avgTeamScore =
+      entry._inningsCount > 0
+        ? Number((entry.totalRuns / entry._inningsCount).toFixed(1))
+        : 0;
+    delete entry._sessions;
+    delete entry._inningsCount;
   }
 
   return Array.from(map.values()).sort(

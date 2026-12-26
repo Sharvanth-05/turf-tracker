@@ -37,6 +37,7 @@ import {
   addMatch,
   deleteMatch,
   exportMatchData,
+  getDefaultLocationId,
   getLastTeams,
   getLocations,
   getMatches,
@@ -138,7 +139,12 @@ export default function Match() {
       setPhase("scoring");
       setIsMatchLive(true);
     } else {
-      if (loadedLocations[0]) setLocationId(loadedLocations[0].id);
+      const savedDefaultLocId = getDefaultLocationId();
+      const defaultLoc =
+        (savedDefaultLocId &&
+          loadedLocations.find((loc) => loc.id === savedDefaultLocId)) ||
+        loadedLocations[0];
+      if (defaultLoc) setLocationId(defaultLoc.id);
       if (loadedPlayers[0]) {
         setCaptainAId(loadedPlayers[0].id);
         setSideAIds([loadedPlayers[0].id]);
@@ -936,11 +942,14 @@ export default function Match() {
       }
 
       if (delivery.isWicket) {
+        const shouldSwapAfterWicket =
+          Boolean(survivingId) && shouldRotateForRuns !== shouldRotateForOver;
         if (wicketNeedsNewBatter) {
           setNewBatterPrompt({
             dismissedId,
             slot: dismissedWasNonStriker ? "NON_STRIKER" : "STRIKER",
             optionIds: remainingOptionIds,
+            swapEndsAfterSelect: shouldSwapAfterWicket,
           });
         } else if (survivingId) {
           // Solo batting: surviving batter takes strike alone
@@ -959,10 +968,16 @@ export default function Match() {
 
   function handleSelectNewBatter(newBatterId) {
     vibrate(20);
-    if (newBatterPrompt?.slot === "NON_STRIKER") {
-      setNonStrikerId(newBatterId);
+    const nextStriker =
+      newBatterPrompt?.slot === "NON_STRIKER" ? strikerId : newBatterId;
+    const nextNonStriker =
+      newBatterPrompt?.slot === "NON_STRIKER" ? newBatterId : nonStrikerId;
+    if (newBatterPrompt?.swapEndsAfterSelect && nextNonStriker) {
+      setStrikerId(nextNonStriker);
+      setNonStrikerId(nextStriker);
     } else {
-      setStrikerId(newBatterId);
+      setStrikerId(nextStriker);
+      setNonStrikerId(nextNonStriker);
     }
     setNewBatterPrompt(null);
     if (pendingBowlerOverNumber !== null) {
@@ -1202,12 +1217,31 @@ export default function Match() {
     if (duckTimerRef.current) clearTimeout(duckTimerRef.current);
     setOverUpAnim(null);
     setDuckAnim(null);
+
+    const restoreBowlers = (nextBalls) => {
+      const lastBall = nextBalls[nextBalls.length - 1];
+      if (lastBall?.bowlerId) {
+        setBowlerId(lastBall.bowlerId);
+      }
+      const prevIds = getPreviousOverBowlerIds(nextBalls);
+      setPreviousBowlerId(prevIds[prevIds.length - 1] ?? "");
+    };
+
     if (currentInnings === 1) {
-      setInnings1Balls((prev) => prev.slice(0, -1));
+      const nextBalls = innings1Balls.slice(0, -1);
+      setInnings1Balls(nextBalls);
+      restoreBowlers(nextBalls);
     } else if (innings2Balls.length > 0) {
-      setInnings2Balls((prev) => prev.slice(0, -1));
+      const nextBalls = innings2Balls.slice(0, -1);
+      setInnings2Balls(nextBalls);
+      restoreBowlers(nextBalls);
     } else {
       setCurrentInnings(1);
+      restoreBowlers(innings1Balls);
+      const lastInn1Ball = innings1Balls[innings1Balls.length - 1];
+      if (lastInn1Ball?.batterId) {
+        setStrikerId(lastInn1Ball.batterId);
+      }
     }
   }
 
@@ -1333,13 +1367,6 @@ export default function Match() {
     setPreviousMatch(payload);
   }
 
-  function handleUnsaveMatch() {
-    if (!savedMatchId) return;
-    deleteMatch(savedMatchId);
-    setSavedMatchId(null);
-    vibrate(15);
-  }
-
   function handleDownloadCurrentMatch() {
     const json = savedMatchId
       ? exportMatchData(savedMatchId)
@@ -1391,11 +1418,11 @@ export default function Match() {
       <DuckOutOverlay trigger={duckAnim} />
 
       {/* Sticky Page Top Bar */}
-      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white/85 px-4 pt-4 pb-2.5 backdrop-blur-xs dark:bg-neutral-900/85">
+      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <button
           type="button"
           onClick={() => requestNavigate("/", "Home")}
-          className="flex items-center gap-1.5 rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-800 backdrop-blur-xs transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+          className="flex items-center gap-1.5 rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
         >
           <PiArrowLeftBold className="size-3.5" />
           <span>Home</span>
@@ -1489,6 +1516,8 @@ export default function Match() {
           captainB={captainB}
           battingSide={battingSide}
           selectedLocation={selectedLocation}
+          locations={locations}
+          onChangeLocation={setLocationId}
           currentInnings={currentInnings}
           totalOvers={activeTotalOvers}
           activeInnings={activeInnings}
@@ -1505,6 +1534,7 @@ export default function Match() {
           bowlerId={bowlerId}
           setBowlerId={setBowlerId}
           previousBowlerId={previousBowlerId}
+          previousOverBowlerIds={previousOverBowlerIds}
           batterOptions={batterOptions}
           bowlerOptions={bowlerOptions}
           outPlayerIds={activeInnings.outPlayerIds}
@@ -1539,8 +1569,6 @@ export default function Match() {
                 : null
           }
           superOverCount={superOverCount}
-          savedMatchId={savedMatchId}
-          onUnsaveMatch={handleUnsaveMatch}
           onDownloadMatch={handleDownloadCurrentMatch}
           onRequestDelete={() => {
             vibrate(30);

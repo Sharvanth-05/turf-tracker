@@ -21,6 +21,8 @@ export default function NewBowlerModal({
   const hasOtherOptions = availableBowlers.some(
     (player) => !blockedIds.includes(player.id),
   );
+  // Don't block bowlers when only 2 (or fewer) players are available on the team
+  const shouldBlockPrev = availableBowlers.length > 2 && hasOtherOptions;
   return (
     <div
       role="dialog"
@@ -43,7 +45,7 @@ export default function NewBowlerModal({
           {availableBowlers.map((player) => {
             const stats = playerStats[player.id];
             const isPrev = blockedIds.includes(player.id);
-            const isDisabled = isPrev && hasOtherOptions;
+            const isDisabled = isPrev && shouldBlockPrev;
             const oversBowledList = bowlerOverMap[player.id] ?? [];
 
             return (

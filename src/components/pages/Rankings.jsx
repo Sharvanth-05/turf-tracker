@@ -10,7 +10,6 @@ import {
   LuCheck,
   LuChevronDown,
   LuSlidersHorizontal,
-  LuTrophy,
   LuUsers,
 } from "react-icons/lu";
 import { PiArrowLeftBold } from "react-icons/pi";
@@ -21,11 +20,59 @@ import { cookie } from "@/helpers/fonts";
 import { computePlayerStats } from "@/helpers/statsUtils";
 import { getMatches, getMePlayerId, getPlayers } from "@/helpers/storage";
 
-const ROLE_TABS = [
-  { id: "overall", label: "Overall" },
-  { id: "Batsman", label: "Batsman" },
-  { id: "Bowler", label: "Bowler" },
-  { id: "All-Rounder", label: "All-Rounder" },
+const CAPS = [
+  {
+    id: "orange",
+    label: "Orange Cap",
+    metricId: "totalRuns",
+    description: "Highest runs scored by a batsman",
+    iconClass: "text-orange-500",
+    activeClass: "border-orange-500 bg-orange-500 text-white",
+    dotClass: "bg-orange-500",
+    getValue: (s) => s.totalRuns,
+  },
+  {
+    id: "purple",
+    label: "Purple Cap",
+    metricId: "totalWickets",
+    description: "Highest wickets taker",
+    iconClass: "text-purple-500",
+    activeClass: "border-purple-600 bg-purple-600 text-white",
+    dotClass: "bg-purple-500",
+    getValue: (s) => s.totalWickets,
+  },
+  {
+    id: "white",
+    label: "White Cap",
+    metricId: "totalCatches",
+    description: "Highest catches taken",
+    iconClass: "text-neutral-300 dark:text-white",
+    activeClass:
+      "border-neutral-300 bg-white text-neutral-900 shadow-xs dark:border-neutral-200 dark:bg-white dark:text-neutral-900",
+    dotClass: "bg-white border border-neutral-300",
+    getValue: (s) => s.totalCatches,
+  },
+  {
+    id: "yellow",
+    label: "Yellow Cap",
+    metricId: "totalDucks",
+    description: "Highest number of duck outs",
+    iconClass: "text-yellow-500",
+    activeClass: "border-yellow-400 bg-yellow-400 text-yellow-950",
+    dotClass: "bg-yellow-400",
+    getValue: (s) => s.totalDucks ?? 0,
+  },
+  {
+    id: "black",
+    label: "Black Cap",
+    metricId: "totalRunsConceded",
+    description: "Highest runs given by a bowler",
+    iconClass: "text-neutral-900 dark:text-neutral-200",
+    activeClass:
+      "border-neutral-900 bg-neutral-950 text-white dark:border-neutral-500 dark:bg-neutral-950 dark:text-white",
+    dotClass: "bg-neutral-950 border border-neutral-600",
+    getValue: (s) => s.totalRunsConceded,
+  },
 ];
 
 const METRIC_GROUPS = [
@@ -106,6 +153,30 @@ const METRIC_GROUPS = [
         unit: "Wkts",
         decimals: 0,
         getValue: (s) => s.totalWickets,
+      },
+      {
+        id: "totalMaidenOvers",
+        label: "Maiden Overs",
+        unit: "Maidens",
+        decimals: 0,
+        getValue: (s) => s.totalMaidenOvers ?? 0,
+      },
+      {
+        id: "totalWicketsAll",
+        label: "Total Wickets (All)",
+        unit: "All Wkts",
+        decimals: 0,
+        getValue: (s) =>
+          (s.totalWickets ?? 0) +
+          (s.totalCatches ?? 0) +
+          (s.totalStumpings ?? 0),
+      },
+      {
+        id: "totalRunsConceded",
+        label: "Runs Conceded",
+        unit: "Runs",
+        decimals: 0,
+        getValue: (s) => s.totalRunsConceded,
       },
       {
         id: "economyRate",
@@ -201,10 +272,17 @@ const METRIC_GROUPS = [
     items: [
       {
         id: "totalCatches",
-        label: "Catches",
+        label: "Total Catches",
         unit: "Catches",
         decimals: 0,
         getValue: (s) => s.totalCatches,
+      },
+      {
+        id: "totalKeeperCatches",
+        label: "Keeper Catches",
+        unit: "WK Catches",
+        decimals: 0,
+        getValue: (s) => s.totalKeeperCatches ?? 0,
       },
       {
         id: "totalStumpings",
@@ -243,19 +321,29 @@ const METRIC_GROUPS = [
   },
 ];
 
-const ALL_METRICS = METRIC_GROUPS.flatMap((g) => g.items);
-
-function RoleTabIcon({ id, className = "size-3.5 shrink-0" }) {
-  if (id === "overall") return <LuTrophy className={className} />;
-  if (id === "Batsman") return <GiCricketBat className={className} />;
-  if (id === "Bowler") return <BiCricketBall className={className} />;
+function CricketCapIcon({ className = "size-4" }) {
   return (
-    <span className="inline-flex items-center -space-x-0.5">
-      <GiCricketBat className="size-3 shrink-0" />
-      <BiCricketBall className="size-3 shrink-0" />
-    </span>
+    <svg
+      viewBox="0 0 64 48"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Top button */}
+      <ellipse cx="40.5" cy="6.8" rx="3" ry="1.4" />
+      {/* Front dome panel */}
+      <path d="M16 25.5C18.5 13 28.5 8 38.8 8.3c3 4.6 5.4 13.8 5.2 21.8-6.8-3.8-17-6.2-28-4.6Z" />
+      {/* Back dome panel */}
+      <path d="M41.3 8.8C51 11 56.5 19.5 55.8 31.2c-3.1-1.3-6.2-2.2-9.5-2.6.2-7.8-1.9-15.6-5-19.8Z" />
+      {/* Curved front visor / brim */}
+      <path d="M14.2 27.2C24.5 24.4 35.5 26.8 43.2 31.6L34 38.2c-3.2 1.8-6.6 1.5-10.2-1.4-4.2-3.4-8.4-7.4-13.8-6.5-1.6.3-2.9 1-3.8 2 2-2.8 4.9-4.3 8-5.1Z" />
+      {/* Visor underside curve */}
+      <path d="M4.8 34.4c1.5-3.4 4.8-4.8 8.7-3.4-2.5 1.8-4.8 4.4-6.9 6.6-1.9.7-3.1-.7-1.8-3.2Z" />
+    </svg>
   );
 }
+
+const ALL_METRICS = METRIC_GROUPS.flatMap((g) => g.items);
 
 function RoleIcon({ roleTag, className = "size-3.5 text-neutral-600" }) {
   if (roleTag === "Batsman") return <GiCricketBat className={className} />;
@@ -273,8 +361,8 @@ export default function Rankings() {
   const [players, setPlayers] = useState([]);
   const [matches, setMatches] = useState([]);
   const [mePlayerId, setMePlayerId] = useState("");
-  const [roleTab, setRoleTab] = useState("overall");
   const [selectedMetricId, setSelectedMetricId] = useState("totalRuns");
+  const [selectedCapId, setSelectedCapId] = useState(null);
   const [sortOrder, setSortOrder] = useState("desc");
   const [filterOpen, setFilterOpen] = useState(false);
 
@@ -298,19 +386,102 @@ export default function Rankings() {
     return () => document.removeEventListener("pointerdown", handleOutside);
   }, [filterOpen]);
 
-  const activeMetric = useMemo(
-    () => ALL_METRICS.find((m) => m.id === selectedMetricId) ?? ALL_METRICS[0],
-    [selectedMetricId],
+  const activeMetric = useMemo(() => {
+    const cap = CAPS.find((c) => c.metricId === selectedMetricId);
+    const found = ALL_METRICS.find((m) => m.id === selectedMetricId);
+    if (found) return found;
+    if (cap?.id === "yellow") {
+      return {
+        id: "totalDucks",
+        label: "Duck Outs",
+        unit: "Ducks",
+        decimals: 0,
+        getValue: (s) => s.totalDucks ?? 0,
+      };
+    }
+    if (cap?.id === "black") {
+      return {
+        id: "totalRunsConceded",
+        label: "Runs Conceded",
+        unit: "Runs",
+        decimals: 0,
+        getValue: (s) => s.totalRunsConceded,
+      };
+    }
+    return ALL_METRICS[0];
+  }, [selectedMetricId]);
+
+  const allPlayerStats = useMemo(
+    () =>
+      players.map((player) => ({
+        player,
+        stats: computePlayerStats(player.id, matches, "overall"),
+      })),
+    [players, matches],
   );
 
-  const rankedList = useMemo(() => {
-    const filteredPlayers =
-      roleTab === "overall"
-        ? players
-        : players.filter((p) => p.roleTag === roleTab);
+  // Map playerId -> list of Cap objects they currently hold (highest > 0)
+  const capHoldersByPlayerId = useMemo(() => {
+    const map = {};
+    for (const cap of CAPS) {
+      let maxVal = 0;
+      for (const entry of allPlayerStats) {
+        const val = Number(cap.getValue(entry.stats) ?? 0);
+        if (val > maxVal) maxVal = val;
+      }
+      if (maxVal <= 0) continue;
 
-    const entries = filteredPlayers.map((player) => {
-      const stats = computePlayerStats(player.id, matches, "overall");
+      let leaders = allPlayerStats.filter(
+        (entry) => Number(cap.getValue(entry.stats) ?? 0) === maxVal,
+      );
+
+      if (cap.id === "orange" && leaders.length > 1) {
+        const minBalls = Math.min(
+          ...leaders.map((e) => Number(e.stats.totalBallsFaced ?? 0)),
+        );
+        leaders = leaders.filter(
+          (e) => Number(e.stats.totalBallsFaced ?? 0) === minBalls,
+        );
+      } else if (cap.id === "purple" && leaders.length > 1) {
+        const getEcon = (s) => {
+          const balls = Number(
+            s.totalLegalBallsBowled ?? s.totalBallsBowled ?? 0,
+          );
+          return balls > 0
+            ? Number(s.economyRate ?? 0)
+            : Number.POSITIVE_INFINITY;
+        };
+        const minEcon = Math.min(...leaders.map((e) => getEcon(e.stats)));
+        leaders = leaders.filter(
+          (e) => Math.abs(getEcon(e.stats) - minEcon) <= 1e-6,
+        );
+        if (leaders.length > 1) {
+          const minLegalBalls = Math.min(
+            ...leaders.map((e) =>
+              Number(
+                e.stats.totalLegalBallsBowled ?? e.stats.totalBallsBowled ?? 0,
+              ),
+            ),
+          );
+          leaders = leaders.filter(
+            (e) =>
+              Number(
+                e.stats.totalLegalBallsBowled ?? e.stats.totalBallsBowled ?? 0,
+              ) === minLegalBalls,
+          );
+        }
+      }
+
+      for (const entry of leaders) {
+        if (!map[entry.player.id]) map[entry.player.id] = [];
+        map[entry.player.id].push(cap);
+      }
+    }
+    return map;
+  }, [allPlayerStats]);
+
+  const rankedList = useMemo(() => {
+    const entries = allPlayerStats.map(({ player, stats }) => {
       const value = Number(activeMetric.getValue(stats) ?? 0);
       return {
         player,
@@ -323,14 +494,52 @@ export default function Rankings() {
       if (a.value !== b.value) {
         return sortOrder === "desc" ? b.value - a.value : a.value - b.value;
       }
+      if (selectedMetricId === "totalRuns") {
+        // Same runs -> fewer balls faced wins
+        const cmp =
+          Number(a.stats.totalBallsFaced ?? 0) -
+          Number(b.stats.totalBallsFaced ?? 0);
+        if (cmp !== 0) return sortOrder === "desc" ? cmp : -cmp;
+      } else if (selectedMetricId === "totalWickets") {
+        // Same wickets -> lower economy wins; same economy -> fewer legal balls bowled wins
+        const aBalls = Number(
+          a.stats.totalLegalBallsBowled ?? a.stats.totalBallsBowled ?? 0,
+        );
+        const bBalls = Number(
+          b.stats.totalLegalBallsBowled ?? b.stats.totalBallsBowled ?? 0,
+        );
+        const aEcon =
+          aBalls > 0
+            ? Number(a.stats.economyRate ?? 0)
+            : Number.POSITIVE_INFINITY;
+        const bEcon =
+          bBalls > 0
+            ? Number(b.stats.economyRate ?? 0)
+            : Number.POSITIVE_INFINITY;
+        if (Math.abs(aEcon - bEcon) > 1e-6) {
+          return sortOrder === "desc" ? aEcon - bEcon : bEcon - aEcon;
+        }
+        if (aBalls !== bBalls) {
+          return sortOrder === "desc" ? aBalls - bBalls : bBalls - aBalls;
+        }
+      }
       return a.player.name.localeCompare(b.player.name);
     });
 
-    return entries.map((entry, idx) => ({
+    const ranked = entries.map((entry, idx) => ({
       ...entry,
       rank: idx + 1,
     }));
-  }, [players, matches, roleTab, activeMetric, sortOrder]);
+
+    if (!selectedCapId) return ranked;
+    return ranked.slice(0, 3);
+  }, [
+    allPlayerStats,
+    activeMetric,
+    sortOrder,
+    selectedMetricId,
+    selectedCapId,
+  ]);
 
   const meEntry = useMemo(
     () =>
@@ -340,13 +549,13 @@ export default function Rankings() {
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24">
-      {/* Sticky Top Bar: Back | Title | Role Tabs */}
-      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between gap-2 bg-white/85 px-4 pt-4 pb-2.5 backdrop-blur-xs dark:bg-neutral-900/85">
+      {/* Sticky Top Bar: Back | Title | Cap Filters */}
+      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between gap-2 bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/"
             aria-label="Home"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-neutral-800 backdrop-blur-xs transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
           >
             <PiArrowLeftBold className="size-3.5" />
           </Link>
@@ -358,27 +567,37 @@ export default function Rankings() {
           </h1>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-neutral-200/80 bg-white/60 p-1 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900">
-          {ROLE_TABS.map(({ id, label }) => {
-            const isActive = roleTab === id;
+        <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-700 dark:bg-neutral-900">
+          {CAPS.map((cap) => {
+            const isActive = selectedCapId === cap.id;
             return (
               <button
-                key={id}
+                key={cap.id}
                 type="button"
-                aria-label={label}
-                title={label}
-                aria-current={isActive ? "page" : undefined}
+                aria-label={cap.label}
+                title={cap.label}
+                aria-pressed={isActive}
                 onClick={() => {
                   vibrate(9);
-                  setRoleTab(id);
+                  if (selectedCapId === cap.id) {
+                    setSelectedCapId(null);
+                  } else {
+                    setSelectedCapId(cap.id);
+                    setSelectedMetricId(cap.metricId);
+                    setSortOrder("desc");
+                  }
                 }}
                 className={`flex size-8 items-center justify-center rounded-xl border transition-all duration-200 active:scale-90 ${
                   isActive
-                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-800"
-                    : "border-transparent bg-transparent text-neutral-600 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                    ? cap.activeClass
+                    : "border-transparent bg-transparent hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 }`}
               >
-                <RoleTabIcon id={id} />
+                <CricketCapIcon
+                  className={`size-4.5 shrink-0 ${
+                    isActive ? "text-current" : cap.iconClass
+                  }`}
+                />
               </button>
             );
           })}
@@ -451,6 +670,7 @@ export default function Rankings() {
                               aria-selected={isSelected}
                               onClick={() => {
                                 vibrate(8);
+                                setSelectedCapId(null);
                                 setSelectedMetricId(item.id);
                                 setFilterOpen(false);
                               }}
@@ -516,7 +736,7 @@ export default function Rankings() {
           {/* Highlighted "Me" Card + Separate Black 3D Rank Card */}
           {meEntry && (
             <div
-              key={`me-${roleTab}-${selectedMetricId}-${sortOrder}`}
+              key={`me-${selectedMetricId}-${sortOrder}`}
               className="animate-card-in flex items-stretch gap-2.5"
             >
               <section className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-3xl border border-lime-200 bg-lime-400/90 p-3.5 text-lime-950 inset-shadow-[0_0_6px] inset-shadow-lime-700">
@@ -564,103 +784,147 @@ export default function Rankings() {
           {rankedList.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-neutral-300 p-6 text-center">
               <p className="text-xs font-semibold text-neutral-600">
-                No players with role{" "}
-                <span className="font-bold text-neutral-900">{roleTab}</span>.
+                No players ranked yet.
               </p>
             </div>
           ) : (
             <ul
-              key={`${roleTab}-${selectedMetricId}-${sortOrder}`}
+              key={`${selectedMetricId}-${sortOrder}`}
               className="animate-card-in flex flex-col gap-2"
             >
               {rankedList.map(({ player, stats, value, rank }) => {
                 const isMe = player.id === mePlayerId;
                 const isFirst = rank === 1;
                 return (
-                  <li
-                    key={player.id}
-                    className={`flex items-center gap-3 rounded-2xl border p-3 transition-all ${
-                      isMe
-                        ? "border-lime-400 bg-lime-50/60 dark:border-lime-500/70 dark:bg-lime-950/30 dark:text-neutral-200"
-                        : isFirst
-                          ? "border-neutral-900 bg-neutral-950 text-white inset-shadow-[0_0_10px] inset-shadow-neutral-700 dark:border-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:inset-shadow-neutral-900/50"
-                          : "border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-200"
-                    }`}
-                  >
-                    <span
-                      className={`w-7 shrink-0 text-center text-sm font-black ${
-                        isFirst && !isMe
-                          ? "text-lime-400 dark:text-lime-700"
-                          : isMe
-                            ? "text-lime-800 dark:text-lime-400"
-                            : "text-neutral-500 dark:text-neutral-400"
+                  <li key={player.id}>
+                    <Link
+                      href={`/stats?player=${player.id}`}
+                      onClick={() => vibrate(9)}
+                      className={`flex items-center gap-3 rounded-2xl border p-3 transition-all active:scale-[0.98] ${
+                        isMe
+                          ? "border-lime-400 bg-lime-50/60 dark:border-lime-500/70 dark:bg-lime-950/30 dark:text-neutral-200"
+                          : isFirst
+                            ? "border-neutral-900 bg-neutral-950 text-white inset-shadow-[0_0_10px] inset-shadow-neutral-700 dark:border-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:inset-shadow-neutral-900/50"
+                            : "border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-200"
                       }`}
                     >
-                      #{rank}
-                    </span>
+                      <span
+                        className={`w-7 shrink-0 text-center text-sm font-black ${
+                          isFirst && !isMe
+                            ? "text-lime-400 dark:text-lime-700"
+                            : isMe
+                              ? "text-lime-800 dark:text-lime-400"
+                              : "text-neutral-500 dark:text-neutral-400"
+                        }`}
+                      >
+                        #{rank}
+                      </span>
 
-                    <PlayerAvatar player={player} size="size-11" />
+                      <PlayerAvatar player={player} size="size-11" />
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <RoleIcon
-                          roleTag={player.roleTag}
-                          className={`size-3.5 shrink-0 ${
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <RoleIcon
+                            roleTag={player.roleTag}
+                            className={`size-3.5 shrink-0 ${
+                              isFirst && !isMe
+                                ? "text-neutral-300 dark:text-neutral-700"
+                                : "text-neutral-700 dark:text-neutral-300"
+                            }`}
+                          />
+                          <p className="truncate text-sm font-bold leading-tight">
+                            {player.name}
+                          </p>
+                          {(capHoldersByPlayerId[player.id] ?? []).map(
+                            (cap) => (
+                              <span
+                                key={cap.id}
+                                role="img"
+                                title={cap.label}
+                                aria-label={cap.label}
+                                className="inline-flex shrink-0 items-center"
+                              >
+                                <CricketCapIcon
+                                  className={`size-4 ${cap.iconClass}`}
+                                />
+                              </span>
+                            ),
+                          )}
+                          {isMe && (
+                            <span className="shrink-0 rounded-full bg-lime-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-lime-950">
+                              Me
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className={`mt-0.5 text-[11px] font-medium ${
                             isFirst && !isMe
-                              ? "text-neutral-300 dark:text-neutral-700"
-                              : "text-neutral-700 dark:text-neutral-300"
+                              ? "text-neutral-400 dark:text-neutral-600"
+                              : "text-neutral-500 dark:text-neutral-400"
                           }`}
-                        />
-                        <p className="truncate text-sm font-bold leading-tight">
-                          {player.name}
+                        >
+                          {stats.matchesPlayed} match
+                          {stats.matchesPlayed === 1 ? "" : "es"} ·{" "}
+                          {player.roleTag}
                         </p>
-                        {isMe && (
-                          <span className="shrink-0 rounded-full bg-lime-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-lime-950">
-                            Me
-                          </span>
-                        )}
                       </div>
-                      <p
-                        className={`mt-0.5 text-[11px] font-medium ${
-                          isFirst && !isMe
-                            ? "text-neutral-400 dark:text-neutral-600"
-                            : "text-neutral-500 dark:text-neutral-400"
-                        }`}
-                      >
-                        {stats.matchesPlayed} match
-                        {stats.matchesPlayed === 1 ? "" : "es"} ·{" "}
-                        {player.roleTag}
-                      </p>
-                    </div>
 
-                    <div className="shrink-0 text-right">
-                      <p
-                        className={`text-2xl font-black leading-none ${
-                          isFirst && !isMe
-                            ? "text-white dark:text-neutral-900"
-                            : "text-neutral-900 dark:text-neutral-200"
-                        }`}
-                      >
-                        <AnimatedNumber
-                          value={value}
-                          decimals={activeMetric.decimals}
-                        />
-                      </p>
-                      <p
-                        className={`mt-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                          isFirst && !isMe
-                            ? "text-neutral-400 dark:text-neutral-600"
-                            : "text-neutral-500 dark:text-neutral-400"
-                        }`}
-                      >
-                        {activeMetric.unit}
-                      </p>
-                    </div>
+                      <div className="shrink-0 text-right">
+                        <p
+                          className={`text-2xl font-black leading-none ${
+                            isFirst && !isMe
+                              ? "text-white dark:text-neutral-900"
+                              : "text-neutral-900 dark:text-neutral-200"
+                          }`}
+                        >
+                          <AnimatedNumber
+                            value={value}
+                            decimals={activeMetric.decimals}
+                          />
+                        </p>
+                        <p
+                          className={`mt-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                            isFirst && !isMe
+                              ? "text-neutral-400 dark:text-neutral-600"
+                              : "text-neutral-500 dark:text-neutral-400"
+                          }`}
+                        >
+                          {activeMetric.unit}
+                        </p>
+                      </div>
+                    </Link>
                   </li>
                 );
               })}
             </ul>
           )}
+
+          {/* Cap Legend Card at Bottom */}
+          <section className="mt-2 rounded-3xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
+            <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-neutral-700 dark:text-white">
+              Caps Legend
+            </h2>
+            <ul className="flex flex-col gap-2">
+              {CAPS.map((cap) => (
+                <li
+                  key={cap.id}
+                  className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-300"
+                >
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+                    <CricketCapIcon className={`size-4.5 ${cap.iconClass}`} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="font-bold text-neutral-900 dark:text-white">
+                      {cap.label}
+                    </span>
+                    <span className="ml-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                      — {cap.description}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
     </main>

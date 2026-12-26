@@ -124,6 +124,7 @@ export function createEmptyStats() {
     stumpedWickets: 0,
     runsFromNoBalls: 0,
     runsFromDeadBalls: 0,
+    maidenOvers: 0,
   };
 }
 
@@ -158,6 +159,11 @@ export function computeInnings(
     }
     return playerStats[id];
   };
+
+  // Track maiden overs: 6 legal deliveries bowled by the SAME bowler with 0 runs conceded in that over
+  let currentOverLegal = 0;
+  let currentOverRuns = 0;
+  const currentOverBowlers = new Set();
 
   for (const ball of deliveries) {
     const isNoBall = ball.type === "NB" || ball.type === "NB_W";
@@ -262,6 +268,22 @@ export function computeInnings(
         if (dType === "CAUGHT") bowler.caughtWickets += 1;
         else if (dType === "STUMPED") bowler.stumpedWickets += 1;
         else bowler.bowledWickets += 1;
+      }
+    }
+
+    currentOverRuns += ball.runs;
+    if (ball.bowlerId) currentOverBowlers.add(ball.bowlerId);
+    if (ball.isLegal) {
+      currentOverLegal += 1;
+      if (currentOverLegal === 6) {
+        if (currentOverRuns === 0 && currentOverBowlers.size === 1) {
+          const [maidenBowlerId] = currentOverBowlers;
+          const maidenBowler = ensurePlayer(maidenBowlerId);
+          if (maidenBowler) maidenBowler.maidenOvers += 1;
+        }
+        currentOverLegal = 0;
+        currentOverRuns = 0;
+        currentOverBowlers.clear();
       }
     }
   }
@@ -386,6 +408,7 @@ export function mergePlayerPerformances(
       runsFromNoBalls: (a.runsFromNoBalls ?? 0) + (b.runsFromNoBalls ?? 0),
       runsFromDeadBalls:
         (a.runsFromDeadBalls ?? 0) + (b.runsFromDeadBalls ?? 0),
+      maidenOvers: (a.maidenOvers ?? 0) + (b.maidenOvers ?? 0),
       // Dismissal & Fielding
       notOut: !dismissalType,
       dismissalType,

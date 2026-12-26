@@ -56,10 +56,12 @@ import {
 import {
   deleteMatch,
   exportMatchData,
+  getDefaultLocationId,
   getLocations,
   getMatches,
   getMePlayerId,
   getPlayers,
+  setDefaultLocationId,
 } from "@/helpers/storage";
 
 const TABS = [
@@ -107,6 +109,7 @@ export default function Stats() {
   const [inningsFilter, setInningsFilter] = useState("overall");
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [selectedLocationId, setSelectedLocationId] = useState("");
+  const [defaultLocationId, setDefaultLocationIdState] = useState("");
   const [mePlayerId, setMePlayerId] = useState("");
   const [expandedMatchId, setExpandedMatchId] = useState(null);
   const [matchToDelete, setMatchToDelete] = useState(null);
@@ -122,11 +125,23 @@ export default function Stats() {
     setLocations(loadedLocations);
     setMatches(loadedMatches);
     setMePlayerId(savedMeId);
-    if (savedMeId && loadedPlayers.some((p) => p.id === savedMeId)) {
+    const paramPlayerId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("player")
+        : null;
+    if (paramPlayerId && loadedPlayers.some((p) => p.id === paramPlayerId)) {
+      setSelectedPlayerId(paramPlayerId);
+      setActiveTab("players");
+    } else if (savedMeId && loadedPlayers.some((p) => p.id === savedMeId)) {
       setSelectedPlayerId(savedMeId);
     }
-    if (loadedLocations[0]) setSelectedLocationId(loadedLocations[0].id);
-    if (loadedMatches[0]) setExpandedMatchId(loadedMatches[0].id);
+    const savedDefaultLocId = getDefaultLocationId();
+    setDefaultLocationIdState(savedDefaultLocId);
+    const defaultLoc =
+      (savedDefaultLocId &&
+        loadedLocations.find((loc) => loc.id === savedDefaultLocId)) ||
+      loadedLocations[0];
+    if (defaultLoc) setSelectedLocationId(defaultLoc.id);
     setHydrated(true);
   }, []);
 
@@ -227,7 +242,7 @@ export default function Stats() {
     const updated = deleteMatch(matchToDelete.id);
     setMatches(updated);
     if (expandedMatchId === matchToDelete.id) {
-      setExpandedMatchId(updated[0]?.id ?? null);
+      setExpandedMatchId(null);
     }
     setMatchToDelete(null);
   }
@@ -238,12 +253,12 @@ export default function Stats() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24">
       {/* Sticky Top Bar: Back | Dynamic Page Title | 4 Tab Icons */}
-      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between gap-2 bg-white/40 px-4 pt-4 pb-2.5 backdrop-blur-sm dark:bg-neutral-900/50">
+      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between gap-2 bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/"
             aria-label="Home"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-neutral-800 backdrop-blur-xs transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
           >
             <PiArrowLeftBold className="size-3.5" />
           </Link>
@@ -255,7 +270,7 @@ export default function Stats() {
           </h1>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-neutral-200/80 bg-white/60 p-1 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-neutral-200/80 bg-white p-1 dark:border-neutral-700 dark:bg-neutral-900">
           {TABS.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -467,7 +482,7 @@ export default function Stats() {
                         </div>
                       </div>
 
-                      {/* Batting Stats + Score Trend Graph */}
+                      {/* ===== GROUP 1: BATTING STATS ===== */}
                       <section className="rounded-3xl border border-neutral-200 p-4 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
                         <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-white">
                           <GiCricketBat className="size-4 text-neutral-800 dark:text-white" />
@@ -510,199 +525,28 @@ export default function Stats() {
                         />
                       </section>
 
-                      {/* Bowling Stats */}
-                      <section className="rounded-3xl border border-neutral-200 p-4 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-200 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
-                        <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-white">
-                          <BiCricketBall className="size-4 text-neutral-800 dark:text-white" />
-                          <span>Bowling</span>
-                        </h3>
-
-                        <div className="grid grid-cols-3 gap-2 text-center">
-                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2.5 dark:border-neutral-700 dark:bg-neutral-800/70">
-                            <p className="text-xl font-black text-neutral-900 dark:text-neutral-200">
-                              {playerStats.totalWickets}
-                            </p>
-                            <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
-                              Wickets
-                            </p>
+                      {/* Balls Faced + Won With Team (side by side) */}
+                      <div
+                        className={`grid gap-2.5 ${inningsFilter === "overall" ? "grid-cols-2" : "grid-cols-1"}`}
+                      >
+                        <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
+                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            <BiCricketBall className="size-3.5 text-neutral-800 dark:text-neutral-200" />
+                            <span>Balls Faced</span>
                           </div>
-                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2.5 dark:border-neutral-700 dark:bg-neutral-800/70">
-                            <p className="text-xl font-black text-neutral-900 dark:text-neutral-200">
-                              {playerStats.totalLegalBallsBowled > 0
-                                ? formatOvers(playerStats.totalLegalBallsBowled)
-                                : playerStats.totalOversBowled.toFixed(1)}
-                            </p>
-                            <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
-                              Overs
-                            </p>
-                          </div>
-                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2.5 dark:border-neutral-700 dark:bg-neutral-800/70">
-                            <p className="text-xl font-black text-neutral-900 dark:text-neutral-200">
-                              {playerStats.economyRate.toFixed(1)}
-                            </p>
-                            <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
-                              Econ
-                            </p>
-                          </div>
-                        </div>
-                      </section>
-
-                      {inningsFilter === "overall" ? (
-                        <>
-                          {/* Catches & Role Ranking (right after Bowling) */}
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
-                              <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                                <GiGloves className="size-3.5 text-neutral-800 dark:text-neutral-200" />
-                                <span>Catches</span>
-                              </div>
-                              <div>
-                                <p className="text-3xl font-black leading-none text-neutral-900 dark:text-neutral-200">
-                                  <AnimatedNumber
-                                    value={playerStats.totalCatches}
-                                  />
-                                </p>
-                                <p className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                                  {playerStats.totalKeeperCatches > 0
-                                    ? `${playerStats.totalKeeperCatches} WK catch${playerStats.totalKeeperCatches === 1 ? "" : "es"}`
-                                    : "Taken in matches"}
-                                </p>
-                              </div>
-                            </section>
-
-                            <section className="flex flex-col justify-between rounded-3xl border dark:border-lime-700 border-lime-200 bg-lime-400/90 p-3.5 text-lime-950 inset-shadow-[0_0_6px] inset-shadow-lime-700">
-                              <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-lime-900">
-                                <RoleIcon
-                                  roleTag={selectedPlayer.roleTag}
-                                  className="size-3.5 text-lime-950"
-                                />
-                                <span>{roleRank.label}</span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="text-2xl font-extrabold leading-none text-lime-950">
-                                    OF
-                                  </p>
-                                  <p className="truncate text-[11px] font-semibold text-lime-900">
-                                    {roleRank.total} {selectedPlayer.roleTag}
-                                    {roleRank.total === 1 ? "" : "s"}
-                                  </p>
-                                </div>
-                                <p className="shrink-0 self-center text-5xl font-black leading-none tracking-tight text-lime-950">
-                                  #<AnimatedNumber value={roleRank.rank} />
-                                </p>
-                              </div>
-                            </section>
-                          </div>
-
-                          {/* Captaincy + Balls Faced */}
-                          <div className="grid grid-cols-[1.5fr_1fr] gap-2.5">
-                            <section className="flex items-center justify-between gap-2 rounded-3xl border border-neutral-200 bg-neutral-950 p-3.5 text-white inset-shadow-[0_0_12px] inset-shadow-neutral-200 dark:border-neutral-300 dark:bg-white dark:text-neutral-900 dark:inset-shadow-[0_0_12px] dark:inset-shadow-neutral-900/50">
-                              <div className="flex flex-col">
-                                <h3 className="mb-2 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-700">
-                                  <LuCrown className="size-3.5 text-amber-400 dark:text-amber-600" />
-                                  <span>Captaincy</span>
-                                </h3>
-                                <div className="grid grid-cols-2 gap-3">
-                                  <div>
-                                    <p className="text-xl font-black text-center leading-none text-white dark:text-neutral-900">
-                                      <AnimatedNumber
-                                        value={playerStats.matchesCaptained}
-                                      />
-                                    </p>
-                                    <p className="mt-0.5 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-700">
-                                      Captained
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xl font-black leading-none text-lime-400 dark:text-lime-700">
-                                      <AnimatedNumber
-                                        value={playerStats.captainWins}
-                                      />
-                                    </p>
-                                    <p className="mt-0.5 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-700">
-                                      Wins
-                                    </p>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <RadialRing
-                                percentage={playerStats.captainWinRate}
-                                size={68}
-                                strokeWidth={7}
-                                color="#a3e635"
-                                trackColor="#404040"
-                                label={
-                                  <span className="text-xs font-black text-white dark:text-neutral-900">
-                                    {Math.round(playerStats.captainWinRate)}%
-                                  </span>
-                                }
+                          <div>
+                            <p className="text-5xl font-black leading-none text-neutral-900 dark:text-neutral-200">
+                              <AnimatedNumber
+                                value={playerStats.totalBallsFaced}
                               />
-                            </section>
-
-                            <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
-                              <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                                <BiCricketBall className="size-3.5 text-neutral-800 dark:text-neutral-200" />
-                                <span>Balls Faced</span>
-                              </div>
-                              <div>
-                                <p className="text-3xl font-black leading-none text-neutral-900 dark:text-neutral-200">
-                                  <AnimatedNumber
-                                    value={playerStats.totalBallsFaced}
-                                  />
-                                </p>
-                                <p className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                                  Legal deliveries
-                                </p>
-                              </div>
-                            </section>
+                            </p>
+                            <p className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                              Legal deliveries
+                            </p>
                           </div>
-                        </>
-                      ) : (
-                        /* Catches + Balls Faced side by side on Hitting / Chasing */
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
-                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                              <GiGloves className="size-3.5 text-neutral-800 dark:text-neutral-200" />
-                              <span>Catches</span>
-                            </div>
-                            <div>
-                              <p className="text-3xl font-black leading-none text-neutral-900 dark:text-neutral-200">
-                                <AnimatedNumber
-                                  value={playerStats.totalCatches}
-                                />
-                              </p>
-                              <p className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                                {playerStats.totalKeeperCatches > 0
-                                  ? `${playerStats.totalKeeperCatches} WK catch${playerStats.totalKeeperCatches === 1 ? "" : "es"}`
-                                  : "Taken in matches"}
-                              </p>
-                            </div>
-                          </section>
+                        </section>
 
-                          <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
-                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                              <BiCricketBall className="size-3.5 text-neutral-800 dark:text-neutral-200" />
-                              <span>Balls Faced</span>
-                            </div>
-                            <div>
-                              <p className="text-3xl font-black leading-none text-neutral-900 dark:text-neutral-200">
-                                <AnimatedNumber
-                                  value={playerStats.totalBallsFaced}
-                                />
-                              </p>
-                              <p className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                                Legal deliveries
-                              </p>
-                            </div>
-                          </section>
-                        </div>
-                      )}
-
-                      {/* Side-by-Side: Winning Team Member & Match History (Overall only) */}
-                      {inningsFilter === "overall" && (
-                        <div className="grid grid-cols-2 gap-2.5">
+                        {inningsFilter === "overall" && (
                           <section className="flex flex-col justify-between rounded-3xl border dark:border-lime-800/35 border-green-800/10 p-3.5 inset-shadow-[0_-28px_18px_-18px] dark:inset-shadow-lime-950/50 inset-shadow-green-50">
                             <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                               <LuTrophy className="size-3.5 text-lime-600" />
@@ -719,8 +563,247 @@ export default function Stats() {
                               </p>
                             </div>
                           </section>
+                        )}
+                      </div>
 
-                          <section className="flex flex-col rounded-3xl border dark:border-neutral-700 border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] dark:inset-shadow-neutral-800 inset-shadow-neutral-100">
+                      {/* 4-Column Row: 6's (emerald), 4's (fuchsia), Dots (neutral-300), 1's (cyan) */}
+                      <div className="grid grid-cols-4 gap-2">
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-emerald-100/75 px-2 py-4 text-center dark:border-emerald-800/40 dark:text-emerald-500 text-emerald-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-emerald-800/40 inset-shadow-emerald-100/80">
+                          <p className="text-3xl font-black leading-none">
+                            <AnimatedNumber value={playerStats.totalSixes} />
+                          </p>
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-emerald-300/50 text-emerald-500">
+                            6&apos;s
+                          </p>
+                        </section>
+
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border dark:border-fuchsia-400/25 border-fuchsia-100/50 px-2 py-4 text-center dark:text-fuchsia-400 text-fuchsia-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-fuchsia-300/50 inset-shadow-fuchsia-100/80">
+                          <p className="text-3xl font-black leading-none">
+                            <AnimatedNumber value={playerStats.totalFours} />
+                          </p>
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-fuchsia-300/50 text-fuchsia-400">
+                            4&apos;s
+                          </p>
+                        </section>
+
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-neutral-100 px-2 py-4 text-center dark:text-white dark:border-neutral-700 text-neutral-700 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-500 inset-shadow-neutral-200">
+                          <p className="text-3xl font-black leading-none">
+                            <AnimatedNumber value={playerStats.totalDots} />
+                          </p>
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-700">
+                            Dots
+                          </p>
+                        </section>
+
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border dark:border-cyan-200/30 border-cyan-100/75 px-2 py-4 text-center text-cyan-900 dark:text-cyan-400 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-cyan-300/30 inset-shadow-cyan-100/80">
+                          <p className="text-3xl font-black leading-none">
+                            <AnimatedNumber value={playerStats.totalSingles} />
+                          </p>
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-cyan-300/50 text-cyan-500">
+                            1&apos;s
+                          </p>
+                        </section>
+                      </div>
+
+                      {/* Red 3D Out Breakdown Card (Batting) */}
+                      <section className="rounded-3xl border dark:border-red-300/10 border-red-700/10 p-4 text-white inset-shadow-[0_-28px_18px_-18px] dark:inset-shadow-red-400/10 inset-shadow-red-50">
+                        <div className="mb-3 flex items-center justify-between">
+                          <h3 className="flex items-center gap-0.5 text-xs font-bold uppercase tracking-wide text-red-400">
+                            <WicketsIcon className="size-4 text-red-400" />
+                            <span>Out</span>
+                          </h3>
+                          <span className="text-sm font-black leading-none text-red-400">
+                            <AnimatedNumber
+                              value={
+                                (playerStats.dismissalCounts?.CAUGHT ?? 0) +
+                                (playerStats.dismissalCounts?.STUMPED ?? 0) +
+                                (playerStats.dismissalCounts?.BOWLED ?? 0) +
+                                (playerStats.dismissalCounts?.RUN_OUT ?? 0) +
+                                (playerStats.dismissalCounts?.SELF_OUT ?? 0)
+                              }
+                            />
+                          </span>
+                        </div>
+                        <DismissalBarChart
+                          dismissalCounts={playerStats.dismissalCounts}
+                        />
+                      </section>
+
+                      {/* ===== GROUP 2: BOWLING STATS ===== */}
+                      <section className="rounded-3xl border border-neutral-200 p-4 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-200 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
+                        <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-white">
+                          <BiCricketBall className="size-4 text-neutral-800 dark:text-white" />
+                          <span>Bowling</span>
+                        </h3>
+
+                        <div className="grid grid-cols-4 gap-2 text-center">
+                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2 dark:border-neutral-700 dark:bg-neutral-800/70">
+                            <p className="text-lg font-black text-neutral-900 dark:text-neutral-200">
+                              {playerStats.totalWickets}
+                            </p>
+                            <p className="text-[9px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                              Wickets
+                            </p>
+                          </div>
+                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2 dark:border-neutral-700 dark:bg-neutral-800/70">
+                            <p className="text-lg font-black text-neutral-900 dark:text-neutral-200">
+                              {playerStats.totalLegalBallsBowled > 0
+                                ? formatOvers(playerStats.totalLegalBallsBowled)
+                                : playerStats.totalOversBowled.toFixed(1)}
+                            </p>
+                            <p className="text-[9px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                              Overs
+                            </p>
+                          </div>
+                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2 dark:border-neutral-700 dark:bg-neutral-800/70">
+                            <p className="text-lg font-black text-neutral-900 dark:text-neutral-200">
+                              {playerStats.totalMaidenOvers ?? 0}
+                            </p>
+                            <p className="text-[9px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                              Maidens
+                            </p>
+                          </div>
+                          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-2 dark:border-neutral-700 dark:bg-neutral-800/70">
+                            <p className="text-lg font-black text-neutral-900 dark:text-neutral-200">
+                              {playerStats.economyRate.toFixed(1)}
+                            </p>
+                            <p className="text-[9px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                              Econ
+                            </p>
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* 3-Column Row: No Balls, Wides, Dead Balls (Bowling) */}
+                      <div className="grid grid-cols-3 gap-2">
+                        <section className="flex min-h-20 flex-col-reverse items-center justify-center rounded-2xl border border-neutral-200 px-2 py-4 text-center text-neutral-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-700/70 inset-shadow-neutral-200/65 dark:border-neutral-700 dark:text-neutral-200">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                            No Balls
+                          </p>
+                          <p className=" text-5xl font-black leading-none">
+                            <AnimatedNumber value={playerStats.totalNoBalls} />
+                          </p>
+                        </section>
+
+                        <section className="flex min-h-20 flex-col-reverse items-center justify-center rounded-2xl border border-neutral-200 px-2 py-4 text-center text-neutral-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-700/70 inset-shadow-neutral-200/65 dark:border-neutral-700 dark:text-neutral-200">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                            Wides
+                          </p>
+                          <p className=" text-5xl font-black leading-none">
+                            <AnimatedNumber value={playerStats.totalWides} />
+                          </p>
+                        </section>
+
+                        <section className="flex min-h-20 flex-col-reverse items-center justify-center rounded-2xl border border-neutral-200 px-2 py-4 text-center text-neutral-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-700/70 inset-shadow-neutral-200/65 dark:border-neutral-700 dark:text-neutral-200">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                            Dead Balls
+                          </p>
+                          <p className=" text-5xl font-black leading-none">
+                            <AnimatedNumber
+                              value={playerStats.totalDeadBalls}
+                            />
+                          </p>
+                        </section>
+                      </div>
+
+                      {/* Catches & Role Ranking */}
+                      <div
+                        className={`grid gap-2.5 ${inningsFilter === "overall" ? "grid-cols-2" : "grid-cols-1"}`}
+                      >
+                        <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
+                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            <GiGloves className="size-3.5 text-neutral-800 dark:text-neutral-200" />
+                            <span>Catches</span>
+                          </div>
+                          <div>
+                            <p className="text-3xl font-black leading-none text-neutral-900 dark:text-neutral-200">
+                              <AnimatedNumber
+                                value={playerStats.totalCatches}
+                              />
+                            </p>
+                            <p className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                              {playerStats.totalKeeperCatches > 0
+                                ? `${playerStats.totalKeeperCatches} WK catch${playerStats.totalKeeperCatches === 1 ? "" : "es"}`
+                                : "Taken in matches"}
+                            </p>
+                          </div>
+                        </section>
+
+                        {inningsFilter === "overall" && (
+                          <section className="flex flex-col justify-between rounded-3xl border dark:border-lime-700 border-lime-200 bg-lime-400/90 p-3.5 text-lime-950 inset-shadow-[0_0_6px] inset-shadow-lime-700">
+                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-lime-900">
+                              <RoleIcon
+                                roleTag={selectedPlayer.roleTag}
+                                className="size-3.5 text-lime-950"
+                              />
+                              <span>{roleRank.label}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-2xl font-extrabold leading-none text-lime-950">
+                                  OF
+                                </p>
+                                <p className="truncate text-[11px] font-semibold text-lime-900">
+                                  {roleRank.total} {selectedPlayer.roleTag}
+                                  {roleRank.total === 1 ? "" : "s"}
+                                </p>
+                              </div>
+                              <p className="shrink-0 self-center text-5xl font-black leading-none tracking-tight text-lime-950">
+                                #<AnimatedNumber value={roleRank.rank} />
+                              </p>
+                            </div>
+                          </section>
+                        )}
+                      </div>
+
+                      {/* Captaincy + History side by side (Overall only) */}
+                      {inningsFilter === "overall" && (
+                        <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
+                          <section className="flex flex-col justify-between gap-2 rounded-3xl border border-neutral-200 bg-neutral-950 p-3.5 text-white inset-shadow-[0_0_12px] inset-shadow-neutral-200 dark:border-neutral-300 dark:bg-white dark:text-neutral-900 dark:inset-shadow-[0_0_12px] dark:inset-shadow-neutral-900/50">
+                            <h3 className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-700">
+                              <LuCrown className="size-3.5 text-amber-400 dark:text-amber-600" />
+                              <span>Captaincy</span>
+                            </h3>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="grid grid-cols-2 gap-1">
+                                <div className="text-center">
+                                  <p className="text-4xl font-black leading-none text-white dark:text-neutral-900">
+                                    <AnimatedNumber
+                                      value={playerStats.matchesCaptained}
+                                    />
+                                  </p>
+                                  <p className="mt-0.5 text-[8px] font-bold uppercase text-neutral-400 dark:text-neutral-700">
+                                    Captained
+                                  </p>
+                                </div>
+                                <div className="text-center">
+                                  <p className="text-4xl font-black leading-none text-lime-400 dark:text-lime-700">
+                                    <AnimatedNumber
+                                      value={playerStats.captainWins}
+                                    />
+                                  </p>
+                                  <p className="mt-0.5 text-[8px] font-bold uppercase text-neutral-400 dark:text-neutral-700">
+                                    Wins
+                                  </p>
+                                </div>
+                              </div>
+
+                              <RadialRing
+                                percentage={playerStats.captainWinRate}
+                                size={80}
+                                strokeWidth={6}
+                                color="#a3e635"
+                                trackColor="#404040"
+                                label={
+                                  <span className="text-lg font-black text-white dark:text-neutral-900">
+                                    {Math.round(playerStats.captainWinRate)}%
+                                  </span>
+                                }
+                              />
+                            </div>
+                          </section>
+
+                          <section className="flex max-h-35 flex-col rounded-3xl border dark:border-neutral-700 border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] dark:inset-shadow-neutral-800 inset-shadow-neutral-100">
                             <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                               <span className="inline-flex items-center gap-1">
                                 <LuHistory className="size-3.5 text-neutral-700 dark:text-neutral-300" />
@@ -764,101 +847,6 @@ export default function Stats() {
                           </section>
                         </div>
                       )}
-
-                      {/* Red 3D Out Breakdown Card */}
-                      <section className="rounded-3xl border dark:border-red-300/10 border-red-700/10 p-4 text-white inset-shadow-[0_-28px_18px_-18px] dark:inset-shadow-red-400/10 inset-shadow-red-50">
-                        <div className="mb-3 flex items-center justify-between">
-                          <h3 className="flex items-center gap-0.5 text-xs font-bold uppercase tracking-wide text-red-400">
-                            <WicketsIcon className="size-4 text-red-400" />
-                            <span>Out</span>
-                          </h3>
-                          <span className="text-sm font-black leading-none text-red-400">
-                            <AnimatedNumber
-                              value={
-                                (playerStats.dismissalCounts?.CAUGHT ?? 0) +
-                                (playerStats.dismissalCounts?.STUMPED ?? 0) +
-                                (playerStats.dismissalCounts?.BOWLED ?? 0) +
-                                (playerStats.dismissalCounts?.RUN_OUT ?? 0) +
-                                (playerStats.dismissalCounts?.SELF_OUT ?? 0)
-                              }
-                            />
-                          </span>
-                        </div>
-                        <DismissalBarChart
-                          dismissalCounts={playerStats.dismissalCounts}
-                        />
-                      </section>
-
-                      {/* 4-Column Row: 6's (emerald), 4's (fuchsia), Dots (neutral-300), 1's (cyan) */}
-                      <div className="grid grid-cols-4 gap-2">
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-emerald-100/75 px-2 py-4 text-center dark:border-emerald-800/40 dark:text-emerald-500 text-emerald-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-emerald-800/40 inset-shadow-emerald-100/80">
-                          <p className="text-3xl font-black leading-none">
-                            <AnimatedNumber value={playerStats.totalSixes} />
-                          </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-emerald-300/50 text-emerald-500">
-                            6&apos;s
-                          </p>
-                        </section>
-
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border dark:border-fuchsia-400/25 border-fuchsia-100/50 px-2 py-4 text-center dark:text-fuchsia-400 text-fuchsia-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-fuchsia-300/50 inset-shadow-fuchsia-100/80">
-                          <p className="text-3xl font-black leading-none">
-                            <AnimatedNumber value={playerStats.totalFours} />
-                          </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-fuchsia-300/50 text-fuchsia-400">
-                            4&apos;s
-                          </p>
-                        </section>
-
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-neutral-100 px-2 py-4 text-center dark:text-white dark:border-neutral-700 text-neutral-700 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-500 inset-shadow-neutral-200">
-                          <p className="text-3xl font-black leading-none">
-                            <AnimatedNumber value={playerStats.totalDots} />
-                          </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-700">
-                            Dots
-                          </p>
-                        </section>
-
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border dark:border-cyan-200/30 border-cyan-100/75 px-2 py-4 text-center text-cyan-900 dark:text-cyan-400 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-cyan-300/30 inset-shadow-cyan-100/80">
-                          <p className="text-3xl font-black leading-none">
-                            <AnimatedNumber value={playerStats.totalSingles} />
-                          </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-cyan-300/50 text-cyan-500">
-                            1&apos;s
-                          </p>
-                        </section>
-                      </div>
-
-                      {/* 3-Column Row: No Balls, Wides, Dead Balls (no background color) */}
-                      <div className="grid grid-cols-3 gap-2">
-                        <section className="flex min-h-20 flex-col-reverse items-center justify-center rounded-2xl border border-neutral-200 px-2 py-4 text-center text-neutral-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-700/70 inset-shadow-neutral-200/65 dark:border-neutral-700 dark:text-neutral-200">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                            No Balls
-                          </p>
-                          <p className=" text-5xl font-black leading-none">
-                            <AnimatedNumber value={playerStats.totalNoBalls} />
-                          </p>
-                        </section>
-
-                        <section className="flex min-h-20 flex-col-reverse items-center justify-center rounded-2xl border border-neutral-200 px-2 py-4 text-center text-neutral-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-700/70 inset-shadow-neutral-200/65 dark:border-neutral-700 dark:text-neutral-200">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                            Wides
-                          </p>
-                          <p className=" text-5xl font-black leading-none">
-                            <AnimatedNumber value={playerStats.totalWides} />
-                          </p>
-                        </section>
-
-                        <section className="flex min-h-20 flex-col-reverse items-center justify-center rounded-2xl border border-neutral-200 px-2 py-4 text-center text-neutral-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-700/70 inset-shadow-neutral-200/65 dark:border-neutral-700 dark:text-neutral-200">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                            Dead Balls
-                          </p>
-                          <p className=" text-5xl font-black leading-none">
-                            <AnimatedNumber
-                              value={playerStats.totalDeadBalls}
-                            />
-                          </p>
-                        </section>
-                      </div>
                     </div>
                   )}
                 </>
@@ -885,7 +873,7 @@ export default function Stats() {
                 <>
                   {/* Sort toggle: Newest / Oldest */}
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                    <span className="text-[11px] font-bold uppercase tracking-wide bg-neutral-300 dark:bg-neutral-700 px-2 py-0.5 rounded-full text-neutral-900 dark:text-neutral-100">
                       {matches.length}{" "}
                       {matches.length === 1 ? "Match" : "Matches"}
                     </span>
@@ -1031,7 +1019,13 @@ export default function Stats() {
                                   </div>
                                 </div>
 
-                                <span className="shrink-0 rounded-lg bg-lime-100 px-2 py-1 text-[10px] font-extrabold text-lime-950">
+                                <span
+                                  className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-extrabold ${
+                                    match.winnerSide === "SIDE_A"
+                                      ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                                      : "bg-lime-100 text-lime-950"
+                                  }`}
+                                >
                                   {match.winnerSide === "SIDE_A"
                                     ? `${capA?.name ?? "A"} Won`
                                     : match.winnerSide === "SIDE_B"
@@ -1456,14 +1450,40 @@ export default function Stats() {
                 </div>
               ) : (
                 <>
-                  {/* Location Dropdown Picker */}
-                  <div className="relative z-30">
-                    <CustomPicker
-                      value={selectedVenueStat?.location.id ?? ""}
-                      options={locationOptions}
-                      onChange={setSelectedLocationId}
-                      placeholder="Select Location"
-                    />
+                  {/* Location Dropdown Picker + Default Location Dropdown */}
+                  <div className="relative z-30 flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <CustomPicker
+                        value={selectedVenueStat?.location.id ?? ""}
+                        options={locationOptions}
+                        onChange={setSelectedLocationId}
+                        placeholder="Select Location"
+                      />
+                    </div>
+                    <div className="w-[42%] shrink-0">
+                      <CustomPicker
+                        value={defaultLocationId}
+                        options={[
+                          {
+                            value: "",
+                            label: "Default",
+                            sublabel: "No default",
+                          },
+                          ...locationOptions.map((opt) => ({
+                            ...opt,
+                            sublabel: "Set default",
+                          })),
+                        ]}
+                        onChange={(nextId) => {
+                          vibrate(9);
+                          setDefaultLocationId(nextId);
+                          setDefaultLocationIdState(nextId);
+                          if (nextId) setSelectedLocationId(nextId);
+                        }}
+                        placeholder="Default"
+                        compact
+                      />
+                    </div>
                   </div>
 
                   {selectedVenueStat && (
@@ -1577,6 +1597,65 @@ export default function Stats() {
                           </p>
                           <p className="mt-1 text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">
                             Team B
+                          </p>
+                        </section>
+                      </div>
+
+                      {/* 3-Column Score Summary at this Venue */}
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <section className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700 dark:bg-neutral-900">
+                          <p className="text-2xl font-black leading-none text-neutral-900 dark:text-white">
+                            <AnimatedNumber
+                              value={selectedVenueStat.totalRuns}
+                            />
+                          </p>
+                          <p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Total Runs
+                          </p>
+                        </section>
+                        <section className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700 dark:bg-neutral-900">
+                          <p className="text-2xl font-black leading-none text-neutral-900 dark:text-white">
+                            <AnimatedNumber
+                              value={selectedVenueStat.highestScore}
+                            />
+                          </p>
+                          <p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            High Score
+                          </p>
+                        </section>
+                        <section className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700 dark:bg-neutral-900">
+                          <p className="text-2xl font-black leading-none text-neutral-900 dark:text-white">
+                            <AnimatedNumber
+                              value={selectedVenueStat.avgTeamScore}
+                              decimals={1}
+                            />
+                          </p>
+                          <p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Avg Score
+                          </p>
+                        </section>
+                      </div>
+
+                      {/* 2-Column Row: Total Wickets & Total Catches at this Venue */}
+                      <div className="grid grid-cols-2 gap-2 text-center">
+                        <section className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700 dark:bg-neutral-900">
+                          <p className="text-2xl font-black leading-none text-neutral-900 dark:text-white">
+                            <AnimatedNumber
+                              value={selectedVenueStat.totalWickets}
+                            />
+                          </p>
+                          <p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Total Wickets
+                          </p>
+                        </section>
+                        <section className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700 dark:bg-neutral-900">
+                          <p className="text-2xl font-black leading-none text-neutral-900 dark:text-white">
+                            <AnimatedNumber
+                              value={selectedVenueStat.totalCatches}
+                            />
+                          </p>
+                          <p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Total Catches
                           </p>
                         </section>
                       </div>

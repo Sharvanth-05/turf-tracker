@@ -1,22 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { LuGoal, LuMoon, LuSun } from "react-icons/lu";
+import { useEffect, useMemo, useState } from "react";
+import {
+  LuCalendarDays,
+  LuClock,
+  LuGoal,
+  LuIndianRupee,
+  LuMoon,
+  LuPlus,
+  LuSun,
+} from "react-icons/lu";
 import { PiArrowLeftBold, PiTrashBold } from "react-icons/pi";
+import AddLocationModal from "@/components/ui/AddLocationModal";
 import HoldDeleteModal, {
   downloadJsonFile,
   slugifyFilename,
   vibrate,
 } from "@/components/ui/HoldDeleteModal";
 import { cookie } from "@/helpers/fonts";
-import { DEFAULT_AVATAR_COLOR, resolveAvatarBgColor } from "@/helpers/presets";
+import { resolveAvatarBgColor } from "@/helpers/presets";
 import {
-  addLocation,
   deleteLocation,
   exportLocationData,
   getLocations,
+  getMatches,
 } from "@/helpers/storage";
+
+const HOUR_PRESETS = [1, 2, 3];
 
 function getInitialLetter(name) {
   const trimmed = name.trim();
@@ -39,61 +50,140 @@ function getLetterTextColor(hexColor) {
   return brightness > 155 ? "text-neutral-900" : "text-white";
 }
 
+function formatDateHeading(iso) {
+  if (!iso) return "Unknown Date";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Unknown Date";
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatHourRange(startMinutes, durationHours) {
+  const formatM = (totalMin) => {
+    const wrapped = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+    const h = Math.floor(wrapped / 60);
+    const m = wrapped % 60;
+    const period = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 || 12;
+    return m === 0
+      ? `${h12} ${period}`
+      : `${h12}:${String(m).padStart(2, "0")} ${period}`;
+  };
+  return `${formatM(startMinutes)} – ${formatM(startMinutes + durationHours * 60)}`;
+}
+
+// Split duration hours around 6:00 PM (18:00 = 1080 min)
+function splitHoursAround6PM(startMinutes, durationHours) {
+  const endMinutes = startMinutes + Math.round(durationHours * 60);
+  const cutoff = 18 * 60;
+  const beforeMinutes = Math.max(
+    0,
+    Math.min(endMinutes, cutoff) - startMinutes,
+  );
+  const afterMinutes = Math.max(0, endMinutes - Math.max(startMinutes, cutoff));
+  return {
+    beforeHours: Number((beforeMinutes / 60).toFixed(2)),
+    afterHours: Number((afterMinutes / 60).toFixed(2)),
+  };
+}
+
 export default function Locations() {
   const [locations, setLocations] = useState([]);
+  const [matches, setMatches] = useState([]);
   const [hydrated, setHydrated] = useState(false);
 
-  const [name, setName] = useState("");
-  const [rateBefore6PM, setRateBefore6PM] = useState("");
-  const [rateAfter6PM, setRateAfter6PM] = useState("");
-  const [backgroundId, setBackgroundId] = useState(DEFAULT_AVATAR_COLOR);
-  const [error, setError] = useState("");
+  const [showAddModal, setShowAddModal] = useState(false);
   const [locationToDelete, setLocationToDelete] = useState(null);
+  const [defaultHours, setDefaultHours] = useState(2);
+  const [customHoursInput, setCustomHoursInput] = useState("");
+  const [sessionHoursMap, setSessionHoursMap] = useState({});
 
   useEffect(() => {
     setLocations(getLocations());
+    setMatches(getMatches());
     setHydrated(true);
   }, []);
 
-  const avatarBgColor = resolveAvatarBgColor(backgroundId);
-  const previewLetter = getInitialLetter(name);
-  const previewLetterColor = getLetterTextColor(avatarBgColor);
+  const locationsById = useMemo(
+    () => Object.fromEntries(locations.map((loc) => [loc.id, loc])),
+    [locations],
+  );
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError("Please enter a location name.");
-      return;
+  // Group played matches by Date + Location for Money Spent calculation
+  const sessions = useMemo(() => {
+    const groups = new Map();
+    for (const match of matches) {
+      const refIso = match.startedAt || match.date;
+      if (!refIso) continue;
+      const d = new Date(refIso);
+      if (Number.isNaN(d.getTime())) continue;
+      const dateKey = d.toISOString().slice(0, 10);
+      const key = `${dateKey}__${match.locationId ?? "unknown"}`;
+
+      const startMinutes = d.getHours() * 60 + d.getMinutes();
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          dateKey,
+          dateIso: refIso,
+          locationId: match.locationId,
+          startMinutes,
+          matchCount: 0,
+        });
+      }
+      const g = groups.get(key);
+      g.matchCount += 1;
+      if (startMinutes < g.startMinutes) {
+        g.startMinutes = startMinutes;
+      }
     }
 
-    const dayRate = Number(rateBefore6PM);
-    const nightRate = Number(rateAfter6PM);
-    if (
-      rateBefore6PM === "" ||
-      Number.isNaN(dayRate) ||
-      dayRate < 0 ||
-      rateAfter6PM === "" ||
-      Number.isNaN(nightRate) ||
-      nightRate < 0
-    ) {
-      setError("Please enter valid hourly prices for both time slots.");
-      return;
-    }
+    return Array.from(groups.values())
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+      .map((s) => {
+        const loc = locationsById[s.locationId] ?? null;
+        const hours = Number(sessionHoursMap[s.key] ?? defaultHours) || 2;
+        const { beforeHours, afterHours } = splitHoursAround6PM(
+          s.startMinutes,
+          hours,
+        );
+        const dayRate = Number(loc?.rateBefore6PM ?? 0);
+        const nightRate = Number(loc?.rateAfter6PM ?? 0);
+        const beforeCost = Math.round(beforeHours * dayRate);
+        const afterCost = Math.round(afterHours * nightRate);
+        const totalCost = beforeCost + afterCost;
+        return {
+          ...s,
+          loc,
+          hours,
+          beforeHours,
+          afterHours,
+          beforeCost,
+          afterCost,
+          totalCost,
+        };
+      });
+  }, [matches, locationsById, sessionHoursMap, defaultHours]);
 
-    const updated = addLocation({
-      name: trimmed,
-      rateBefore6PM: dayRate,
-      rateAfter6PM: nightRate,
-      backgroundId,
-    });
-    setLocations(updated);
-    setName("");
-    setRateBefore6PM("");
-    setRateAfter6PM("");
-    setError("");
-    vibrate(25);
-  }
+  const summary = useMemo(() => {
+    let totalSpent = 0;
+    let totalBeforeHours = 0;
+    let totalAfterHours = 0;
+    for (const s of sessions) {
+      totalSpent += s.totalCost;
+      totalBeforeHours += s.beforeHours;
+      totalAfterHours += s.afterHours;
+    }
+    return {
+      totalSpent,
+      totalBeforeHours: Number(totalBeforeHours.toFixed(1)),
+      totalAfterHours: Number(totalAfterHours.toFixed(1)),
+      totalSessions: sessions.length,
+    };
+  }, [sessions]);
 
   function openDeleteModal(location) {
     vibrate(30);
@@ -113,12 +203,20 @@ export default function Locations() {
     downloadJsonFile(json, filename);
   }
 
+  function handleApplyCustomHours() {
+    const val = Number.parseFloat(customHoursInput);
+    if (!Number.isNaN(val) && val > 0 && val <= 24) {
+      vibrate(10);
+      setDefaultHours(val);
+    }
+  }
+
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24">
-      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white/85 px-4 pt-4 pb-2.5 backdrop-blur-xs dark:bg-neutral-900/85">
+      <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <Link
           href="/"
-          className="flex items-center gap-1.5 rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-800 backdrop-blur-xs transition-transform active:scale-95 dark:border-neutral-700 dark:text-neutral-200"
+          className="flex items-center gap-1.5 rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-800 transition-transform active:scale-95 dark:border-neutral-700 dark:text-neutral-200"
         >
           <PiArrowLeftBold className="size-3.5" />
           <span>Home</span>
@@ -130,193 +228,242 @@ export default function Locations() {
           Locations
         </h1>
 
-        <div className="flex items-center gap-2 rounded-xl border border-neutral-200 pl-2.5 dark:border-neutral-700">
-          <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-            Total
-          </p>
-          <span className="border-l border-neutral-200 px-3 py-1 pt-1.5 text-sm font-bold text-neutral-900 drop-shadow-xl dark:border-neutral-700 dark:text-neutral-200">
-            {hydrated ? locations.length : 0}
-          </span>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            vibrate(10);
+            setShowAddModal(true);
+          }}
+          className="flex items-center gap-1 rounded-xl border border-lime-200 bg-lime-400/90 px-3 py-2 text-xs font-bold text-lime-950 inset-shadow-[0_0_5px] inset-shadow-lime-700 transition-transform active:scale-95"
+        >
+          <LuPlus className="size-3.5" />
+          <span>Add</span>
+        </button>
       </div>
 
-      {/* Add Location Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="mb-4 rounded-3xl border border-neutral-200 p-4 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-800/40"
-      >
-        {/* Live Location Preview Card (no background fill) */}
-        <div className="mb-4 flex items-center gap-3.5 rounded-2xl border border-neutral-200 p-3.5 dark:border-neutral-700">
-          <div
-            style={{ backgroundColor: avatarBgColor }}
-            className={`flex size-16 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-2xl font-bold dark:border-neutral-700 ${previewLetterColor}`}
-          >
-            {previewLetter}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-bold leading-tight text-neutral-900 dark:text-neutral-200">
-              {name.trim() || "Arena Box Turf"}
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-              <span className="inline-flex items-center gap-1">
-                <LuSun className="size-3.5 text-amber-500" />
-                <span>₹{rateBefore6PM || 0}/hr</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <LuMoon className="size-3.5 text-indigo-500" />
-                <span>₹{rateAfter6PM || 0}/hr</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Location Name */}
-        <div className="mb-3.5">
-          <label
-            htmlFor="location-name"
-            className="mb-1.5 block text-xs font-semibold text-neutral-700"
-          >
-            Location Name
-          </label>
-          <input
-            id="location-name"
-            type="text"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              if (error) setError("");
-            }}
-            placeholder="e.g., Arena Box Turf"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-lime-500 focus:ring-2 focus:ring-lime-200 dark:border-neutral-700 dark:bg-neutral-900/70 dark:text-neutral-200 dark:placeholder:text-neutral-500"
-          />
-        </div>
-
-        {/* Hourly Prices */}
-        <div className="mb-3.5 grid grid-cols-2 gap-2.5">
-          <div>
-            <label
-              htmlFor="rate-before-6pm"
-              className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-neutral-700"
-            >
-              <LuSun className="size-3.5 text-amber-500" />
-              <span>Before 6 PM</span>
-            </label>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm font-semibold text-neutral-500">
-                ₹
-              </span>
-              <input
-                id="rate-before-6pm"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={rateBefore6PM}
-                onChange={(event) => {
-                  setRateBefore6PM(event.target.value);
-                  if (error) setError("");
-                }}
-                placeholder="300"
-                className="w-full rounded-xl border border-neutral-300 bg-white py-2.5 pr-3 pl-7 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-lime-500 focus:ring-2 focus:ring-lime-200 dark:border-neutral-700 dark:bg-neutral-900/70 dark:text-neutral-200 dark:placeholder:text-neutral-500"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="rate-after-6pm"
-              className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-neutral-700"
-            >
-              <LuMoon className="size-3.5 text-indigo-500" />
-              <span>After 6 PM</span>
-            </label>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm font-semibold text-neutral-500">
-                ₹
-              </span>
-              <input
-                id="rate-after-6pm"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={rateAfter6PM}
-                onChange={(event) => {
-                  setRateAfter6PM(event.target.value);
-                  if (error) setError("");
-                }}
-                placeholder="600"
-                className="w-full rounded-xl border border-neutral-300 bg-white py-2.5 pr-3 pl-7 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-lime-500 focus:ring-2 focus:ring-lime-200 dark:border-neutral-700 dark:bg-neutral-900/70 dark:text-neutral-200 dark:placeholder:text-neutral-500"
-              />
-            </div>
-          </div>
-        </div>
-
-        {error && (
-          <p className="mb-3 text-xs font-medium text-rose-600">{error}</p>
-        )}
-
-        {/* Avatar Background Color Picker */}
-        <div className="mb-4">
-          <label
-            htmlFor="location-bg-color"
-            className="mb-1.5 block text-xs font-semibold text-neutral-700"
-          >
-            Avatar Background Color
-          </label>
-          <div className="flex items-center gap-3 rounded-xl border border-neutral-200 px-3 py-2">
-            <input
-              id="location-bg-color"
-              type="color"
-              value={avatarBgColor}
-              onChange={(event) => setBackgroundId(event.target.value)}
-              className="h-9 w-12 cursor-pointer rounded-lg border-0 bg-transparent p-0"
-            />
-            <span className="font-mono text-xs font-semibold uppercase text-neutral-700">
-              {avatarBgColor}
+      {/* Money Spent Calculator Summary */}
+      <section className="mb-4 rounded-3xl border border-neutral-200 p-4 dark:border-neutral-700 dark:bg-neutral-800/40">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-neutral-900 text-lime-400 dark:bg-white dark:text-lime-700">
+              <LuIndianRupee className="size-4" />
             </span>
+            <div>
+              <h2 className="text-sm font-black text-neutral-900 dark:text-white">
+                Money Spent Calculator
+              </h2>
+              <p className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+                Auto-splits hours before &amp; after 6 PM
+              </p>
+            </div>
+          </div>
+          <span className="rounded-lg bg-neutral-100 px-2 py-1 text-[10px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            {summary.totalSessions}{" "}
+            {summary.totalSessions === 1 ? "day" : "days"}
+          </span>
+        </div>
+
+        {/* Totals Grid */}
+        <div className="mb-3 grid grid-cols-3 gap-2">
+          <div className="rounded-2xl border border-neutral-900 bg-neutral-950 p-2.5 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-900">
+            <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+              Total Spent
+            </span>
+            <p className="mt-0.5 text-lg font-black tabular-nums">
+              ₹{summary.totalSpent}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-2.5 dark:border-neutral-700 dark:bg-neutral-900">
+            <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+              <LuSun className="size-3" /> &lt; 6 PM
+            </span>
+            <p className="mt-0.5 text-lg font-black tabular-nums text-neutral-900 dark:text-white">
+              {summary.totalBeforeHours}h
+            </p>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-2.5 dark:border-neutral-700 dark:bg-neutral-900">
+            <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+              <LuMoon className="size-3" /> &ge; 6 PM
+            </span>
+            <p className="mt-0.5 text-lg font-black tabular-nums text-neutral-900 dark:text-white">
+              {summary.totalAfterHours}h
+            </p>
           </div>
         </div>
 
-        {/* Submit Button */}
-        <button
-          type="submit"
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-lime-200 bg-lime-400/90 py-3 text-sm font-semibold text-lime-900 inset-shadow-[0_0_5px] inset-shadow-lime-700 transition-transform active:scale-95"
-        >
-          <LuGoal className="size-4.5" />
-          <span>Add Location</span>
-        </button>
-      </form>
+        {/* Default Hours Played Selector (default: 2 hrs) */}
+        <div className="flex flex-col gap-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-neutral-700 dark:text-neutral-300">
+            <LuClock className="size-3.5" />
+            Default Hours Played ({defaultHours} hr
+            {defaultHours === 1 ? "" : "s"})
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {HOUR_PRESETS.map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => {
+                  vibrate(9);
+                  setDefaultHours(h);
+                  setCustomHoursInput("");
+                }}
+                className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                  defaultHours === h && !customHoursInput
+                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+                    : "border-neutral-200 bg-white text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                }`}
+              >
+                {h}h
+              </button>
+            ))}
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min="0.5"
+                max="24"
+                step="0.5"
+                value={customHoursInput}
+                onChange={(e) => setCustomHoursInput(e.target.value)}
+                placeholder="Custom"
+                aria-label="Custom hours"
+                className="w-20 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-lime-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+              />
+              {customHoursInput && (
+                <button
+                  type="button"
+                  onClick={handleApplyCustomHours}
+                  className="rounded-xl bg-lime-400 px-2.5 py-1.5 text-xs font-bold text-lime-950 active:scale-95"
+                >
+                  Set
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
 
-      {/* Saved Locations List */}
-      <section>
+      {/* Per-Date Cost Breakdown */}
+      <section className="mb-5">
         <h2 className="mb-2.5 text-sm font-bold text-neutral-800 dark:text-white">
-          Saved Locations
+          Session Breakdown
         </h2>
-
         {!hydrated ? (
-          <p className="rounded-2xl border border-neutral-200/80 bg-white/70 p-4 text-center text-xs text-neutral-500 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
-            Loading locations...
+          <p className="rounded-2xl border border-neutral-200 p-4 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+            Calculating...
           </p>
-        ) : locations.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-neutral-300 bg-white/70 p-5 text-center text-xs text-neutral-500 backdrop-blur-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
-            No locations yet. Add your turf above to track rates and splits.
+        ) : sessions.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-neutral-300 p-5 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+            Play a match to see automatic turf cost calculations here.
           </p>
         ) : (
           <ul className="flex flex-col gap-2.5">
-            {locations.map((location) => {
-              const locBgColor = resolveAvatarBgColor(location.backgroundId);
-              const letter = getInitialLetter(location.name);
-              const letterColor = getLetterTextColor(locBgColor);
+            {sessions.map((s) => (
+              <li
+                key={s.key}
+                className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700 dark:bg-neutral-800/40"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <LuCalendarDays className="size-3.5 shrink-0 text-neutral-400" />
+                      <span className="text-xs font-bold text-neutral-900 dark:text-white">
+                        {formatDateHeading(s.dateIso)}
+                      </span>
+                      <span className="rounded bg-neutral-100 px-1.5 py-px text-[9px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        {s.matchCount}M
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                      {s.loc?.name ?? "Unknown Turf"} ·{" "}
+                      {formatHourRange(s.startMinutes, s.hours)}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-base font-black tabular-nums text-neutral-900 dark:text-white">
+                    ₹{s.totalCost}
+                  </p>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2 text-[10px] font-semibold dark:border-neutral-700">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {s.beforeHours > 0 && (
+                      <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+                        <LuSun className="size-3" />
+                        {s.beforeHours}h × ₹{s.loc?.rateBefore6PM ?? 0} = ₹
+                        {s.beforeCost}
+                      </span>
+                    )}
+                    {s.afterHours > 0 && (
+                      <span className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-400">
+                        <LuMoon className="size-3" />
+                        {s.afterHours}h × ₹{s.loc?.rateAfter6PM ?? 0} = ₹
+                        {s.afterCost}
+                      </span>
+                    )}
+                  </div>
+                  <label className="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-400">
+                    <span>Hrs:</span>
+                    <input
+                      type="number"
+                      min="0.5"
+                      max="24"
+                      step="0.5"
+                      value={s.hours}
+                      onChange={(e) => {
+                        const v = Number.parseFloat(e.target.value);
+                        if (!Number.isNaN(v) && v > 0) {
+                          setSessionHoursMap((prev) => ({
+                            ...prev,
+                            [s.key]: v,
+                          }));
+                        }
+                      }}
+                      className="w-12 rounded-lg border border-neutral-200 bg-white px-1.5 py-0.5 text-center text-[11px] font-bold text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                    />
+                  </label>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Saved Locations List */}
+      <section>
+        <div className="mb-2.5 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-neutral-800 dark:text-white">
+            Saved Locations
+          </h2>
+          <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+            {hydrated ? locations.length : 0} total
+          </span>
+        </div>
+
+        {!hydrated ? (
+          <p className="rounded-2xl border border-neutral-200/80 bg-white/70 p-4 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+            Loading locations...
+          </p>
+        ) : locations.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-neutral-300 bg-white/70 p-5 text-center dark:border-neutral-700 dark:bg-neutral-900">
+            <LuGoal className="mx-auto mb-2 size-6 text-neutral-400" />
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              No locations yet. Tap Add above to create a turf location.
+            </p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2.5">
+            {locations.map((loc) => {
+              const bgColor = resolveAvatarBgColor(loc.backgroundId);
+              const letter = getInitialLetter(loc.name);
+              const letterColor = getLetterTextColor(bgColor);
 
               return (
                 <li
-                  key={location.id}
-                  className="flex items-center gap-3 rounded-2xl border border-neutral-200 p-3 backdrop-blur-xs dark:border-neutral-700"
+                  key={loc.id}
+                  className="flex items-center gap-3 rounded-2xl border border-neutral-200 p-3 dark:border-neutral-700"
                 >
                   <div
-                    style={{ backgroundColor: locBgColor }}
+                    style={{ backgroundColor: bgColor }}
                     className={`flex size-12 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-lg font-bold dark:border-neutral-700 ${letterColor}`}
                   >
                     {letter}
@@ -324,25 +471,25 @@ export default function Locations() {
 
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold leading-tight text-neutral-900 dark:text-neutral-200">
-                      {location.name}
+                      {loc.name}
                     </p>
-                    <div className="mt-1 flex items-center gap-3 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-neutral-600 dark:text-neutral-400">
                       <span className="inline-flex items-center gap-1">
-                        <LuSun className="size-3.5 text-amber-500" />
-                        <span>₹{location.rateBefore6PM}/hr</span>
+                        <LuSun className="size-3 text-amber-500" />₹
+                        {loc.rateBefore6PM}/hr
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <LuMoon className="size-3.5 text-indigo-500" />
-                        <span>₹{location.rateAfter6PM}/hr</span>
+                        <LuMoon className="size-3 text-indigo-500" />₹
+                        {loc.rateAfter6PM}/hr
                       </span>
                     </div>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => openDeleteModal(location)}
-                    aria-label={`Delete ${location.name}`}
-                    className="flex h-12 shrink-0 items-center justify-center rounded-xl border border-neutral-200 px-2.5 text-neutral-700 transition-transform hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                    onClick={() => openDeleteModal(loc)}
+                    aria-label={`Delete ${loc.name}`}
+                    className="flex h-11 shrink-0 items-center justify-center rounded-xl border border-neutral-200 px-2.5 text-neutral-700 transition-transform hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                   >
                     <PiTrashBold className="size-4.5" />
                   </button>
@@ -353,17 +500,23 @@ export default function Locations() {
         )}
       </section>
 
+      <AddLocationModal
+        open={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        onAdded={(updated) => setLocations(updated)}
+      />
+
       {locationToDelete && (
         <HoldDeleteModal
           title={`Delete ${locationToDelete.name}?`}
           description={
             <>
               Deleting{" "}
-              <span className="font-semibold text-neutral-900 dark:text-neutral-200">
+              <span className="font-semibold text-neutral-900">
                 {locationToDelete.name}
               </span>{" "}
-              will also delete its entire game data. Are you sure you want to
-              proceed?
+              will also remove all matches linked to this location. Are you sure
+              you want to proceed?
             </>
           }
           preview={
@@ -384,9 +537,9 @@ export default function Locations() {
                 <p className="truncate text-sm font-bold text-neutral-900">
                   {locationToDelete.name}
                 </p>
-                <p className="text-xs text-neutral-500">
-                  ₹{locationToDelete.rateBefore6PM}/hr · ₹
-                  {locationToDelete.rateAfter6PM}/hr
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  ₹{locationToDelete.rateBefore6PM}/hr day · ₹
+                  {locationToDelete.rateAfter6PM}/hr night
                 </p>
               </div>
             </div>
