@@ -212,7 +212,7 @@ export default function Locations() {
   }
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-32">
       <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between bg-white px-4 pt-4 pb-2.5 dark:bg-neutral-900">
         <Link
           href="/"

@@ -62,7 +62,7 @@ export default function Footer() {
   return (
     <footer
       aria-hidden={hidden}
-      className={`fixed inset-x-3 bottom-6 z-40 flex items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)] transition-all duration-300 ease-out ${
+      className={`fixed inset-x-3 bottom-4 z-40 flex items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)] transition-all duration-300 ease-out ${
         hidden
           ? "pointer-events-none translate-y-24 opacity-0"
           : "pointer-events-none translate-y-0 opacity-100"

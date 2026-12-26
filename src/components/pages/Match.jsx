@@ -1410,7 +1410,7 @@ export default function Match() {
   return (
     <main
       className={`relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 ${
-        phase === "setup" ? "pb-28" : "pb-24"
+        phase === "setup" ? "pb-36" : "pb-32"
       }`}
     >
       <BallBounceOverlay trigger={ballAnim} />
