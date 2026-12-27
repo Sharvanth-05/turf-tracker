@@ -171,6 +171,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
   let totalKeeperCatches = 0;
   let totalDucks = 0;
   let highestPartnership = 0;
+  let highestPartnershipDetail = null;
   let totalStumpings = 0;
   let notOuts = 0;
   let matchesCaptained = 0;
@@ -332,23 +333,58 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     const checkDeliveries = (dels) => {
       if (!dels.length) return;
       let pRuns = 0;
-      let pBatters = new Set();
+      let pBalls = 0;
+      let pBatters = [];
+      let pBatterRuns = {};
+      const recordIfBest = () => {
+        if (pBatters.includes(playerId) && pRuns > highestPartnership) {
+          highestPartnership = pRuns;
+          highestPartnershipDetail = {
+            runs: pRuns,
+            balls: pBalls,
+            batterIds: [...pBatters],
+            batterRuns: { ...pBatterRuns },
+          };
+        }
+      };
       for (const b of dels) {
-        pRuns += Number(b.runs ?? 0);
-        if (b.batterId) pBatters.add(b.batterId);
-        if (b.nonStrikerId) pBatters.add(b.nonStrikerId);
-        if (b.isWicket) {
-          if (pBatters.has(playerId) && pRuns > highestPartnership) {
-            highestPartnership = pRuns;
-          }
+        const incomingPair = [b.batterId, b.nonStrikerId].filter(Boolean);
+        const activeSet = new Set(pBatters);
+        const pairChanged =
+          incomingPair.length > 0 &&
+          pBatters.length > 0 &&
+          (pRuns > 0 || pBalls > 0) &&
+          (incomingPair.length !== pBatters.length ||
+            incomingPair.some((id) => !activeSet.has(id)));
+        if (pairChanged) {
+          recordIfBest();
           pRuns = 0;
+          pBalls = 0;
+          pBatters = [...incomingPair].slice(0, 2);
+          pBatterRuns = {};
+        } else {
+          for (const id of incomingPair) {
+            if (!pBatters.includes(id) && pBatters.length < 2) {
+              pBatters.push(id);
+            }
+          }
+        }
+        pRuns += Number(b.runs ?? 0);
+        if (b.isLegal) pBalls += 1;
+        if (b.batterId) {
+          pBatterRuns[b.batterId] =
+            (pBatterRuns[b.batterId] ?? 0) + Number(b.runs ?? 0);
+        }
+        if (b.isWicket) {
+          recordIfBest();
           const outId = b.dismissedBatterId || b.batterId;
-          pBatters = new Set([...pBatters].filter((id) => id !== outId));
+          pRuns = 0;
+          pBalls = 0;
+          pBatters = pBatters.filter((id) => id !== outId);
+          pBatterRuns = {};
         }
       }
-      if (pBatters.has(playerId) && pRuns > highestPartnership) {
-        highestPartnership = pRuns;
-      }
+      recordIfBest();
     };
     if (filter === "hitting") checkDeliveries(inn1Deliveries);
     else if (filter === "chasing") checkDeliveries(inn2Deliveries);
@@ -443,6 +479,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalKeeperCatches,
     totalDucks,
     highestPartnership,
+    highestPartnershipDetail,
     totalStumpings,
     notOuts,
     economyRate,

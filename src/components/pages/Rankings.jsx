@@ -821,6 +821,68 @@ export default function Rankings() {
               {rankedList.map(({ player, stats, value, rank }) => {
                 const isMe = player.id === mePlayerId;
                 const isFirst = rank === 1;
+                const isPartnershipView =
+                  selectedMetricId === "highestPartnership";
+                const pDetail = stats.highestPartnershipDetail;
+                const pPartnerId = pDetail?.batterIds?.find(
+                  (id) => id !== player.id,
+                );
+                const pPartner = pPartnerId
+                  ? (players.find((p) => p.id === pPartnerId) ?? null)
+                  : null;
+
+                if (isPartnershipView && pDetail) {
+                  return (
+                    <li key={player.id}>
+                      <Link
+                        href={`/stats?player=${player.id}`}
+                        onClick={() => vibrate(9)}
+                        className={`flex items-center justify-between gap-2 rounded-2xl border p-3 transition-all active:scale-[0.98] ${
+                          isMe
+                            ? "border-lime-400 bg-lime-50/60 dark:border-lime-500/70 dark:bg-lime-950/30 dark:text-neutral-200"
+                            : isFirst
+                              ? "border-neutral-900 bg-neutral-950 text-white inset-shadow-[0_0_10px] inset-shadow-neutral-700 dark:border-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:inset-shadow-neutral-900/50"
+                              : "border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-200"
+                        }`}
+                      >
+                        {/* Left Player */}
+                        <div className="flex w-[34%] min-w-0 items-center gap-2">
+                          <span className="shrink-0 text-[11px] font-black text-neutral-400">
+                            #{rank}
+                          </span>
+                          <PlayerAvatar player={player} size="size-9" />
+                          <span className="truncate text-xs font-bold">
+                            {player.name}
+                          </span>
+                        </div>
+
+                        {/* Middle Score */}
+                        <div className="shrink-0 text-center">
+                          <p className="text-xl font-black leading-none">
+                            {value}
+                            <span className="ml-0.5 text-[10px] font-semibold text-neutral-400">
+                              ({pDetail.balls})
+                            </span>
+                          </p>
+                          <p className="mt-0.5 text-[8px] font-bold uppercase tracking-wider text-neutral-400">
+                            Runs
+                          </p>
+                        </div>
+
+                        {/* Right Partner */}
+                        <div className="flex w-[34%] min-w-0 items-center justify-end gap-2 text-right">
+                          <span className="truncate text-xs font-bold">
+                            {pPartner?.name ?? "Solo"}
+                          </span>
+                          {pPartner && (
+                            <PlayerAvatar player={pPartner} size="size-9" />
+                          )}
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                }
+
                 return (
                   <li key={player.id}>
                     <Link
@@ -890,19 +952,7 @@ export default function Rankings() {
                           }`}
                         >
                           {getDisplayMatches(stats)}{" "}
-                          {activeMetricGroup === "Batting" ||
-                          activeMetricGroup === "Outs (All)"
-                            ? "bat"
-                            : activeMetricGroup === "Bowling"
-                              ? "bowl"
-                              : "match"}
-                          {activeMetricGroup === "Batting" ||
-                          activeMetricGroup === "Outs (All)" ||
-                          activeMetricGroup === "Bowling"
-                            ? ""
-                            : getDisplayMatches(stats) === 1
-                              ? ""
-                              : "es"}{" "}
+                          {getDisplayMatches(stats) === 1 ? "match" : "matches"}{" "}
                           · {player.roleTag}
                         </p>
                       </div>
