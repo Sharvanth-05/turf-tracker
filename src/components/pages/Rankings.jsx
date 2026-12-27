@@ -87,6 +87,13 @@ const METRIC_GROUPS = [
         getValue: (s) => s.totalRuns,
       },
       {
+        id: "highestPartnership",
+        label: "Greatest Partnership",
+        unit: "Runs",
+        decimals: 0,
+        getValue: (s) => s.highestPartnership ?? 0,
+      },
+      {
         id: "strikeRate",
         label: "Strike Rate",
         unit: "SR",
@@ -541,6 +548,25 @@ export default function Rankings() {
     selectedCapId,
   ]);
 
+  const activeMetricGroup = useMemo(() => {
+    for (const g of METRIC_GROUPS) {
+      if (g.items.some((i) => i.id === selectedMetricId)) return g.group;
+    }
+    if (selectedMetricId === "totalDucks") return "Batting";
+    if (selectedMetricId === "totalRunsConceded") return "Bowling";
+    return "Overall";
+  }, [selectedMetricId]);
+
+  const getDisplayMatches = (stats) => {
+    if (activeMetricGroup === "Batting" || activeMetricGroup === "Outs (All)") {
+      return stats.matchesBatted ?? stats.matchesPlayed;
+    }
+    if (activeMetricGroup === "Bowling") {
+      return stats.matchesBowled ?? stats.matchesPlayed;
+    }
+    return stats.matchesPlayed;
+  };
+
   const meEntry = useMemo(
     () =>
       mePlayerId ? rankedList.find((e) => e.player.id === mePlayerId) : null,
@@ -863,9 +889,21 @@ export default function Rankings() {
                               : "text-neutral-500 dark:text-neutral-400"
                           }`}
                         >
-                          {stats.matchesPlayed} match
-                          {stats.matchesPlayed === 1 ? "" : "es"} ·{" "}
-                          {player.roleTag}
+                          {getDisplayMatches(stats)}{" "}
+                          {activeMetricGroup === "Batting" ||
+                          activeMetricGroup === "Outs (All)"
+                            ? "bat"
+                            : activeMetricGroup === "Bowling"
+                              ? "bowl"
+                              : "match"}
+                          {activeMetricGroup === "Batting" ||
+                          activeMetricGroup === "Outs (All)" ||
+                          activeMetricGroup === "Bowling"
+                            ? ""
+                            : getDisplayMatches(stats) === 1
+                              ? ""
+                              : "es"}{" "}
+                          · {player.roleTag}
                         </p>
                       </div>
 

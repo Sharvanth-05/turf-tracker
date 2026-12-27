@@ -57,6 +57,9 @@ export default function LiveScoring({
   currentInnings,
   totalOvers,
   activeInnings,
+  innings1 = null,
+  innings1BattingRosterIds = [],
+  innings1BowlingRosterIds = [],
   activeMaxWickets,
   wicketsRemaining,
   targetRuns,
@@ -872,6 +875,328 @@ export default function LiveScoring({
                     );
                   },
                 )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Partnerships Card */}
+      {(activeInnings.partnerships?.length ?? 0) > 0 && (
+        <section className="rounded-3xl border border-neutral-200 p-3.5 dark:border-neutral-700">
+          <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-white">
+            <LuArrowLeftRight className="size-3.5 text-neutral-800 dark:text-white" />
+            <span>Partnerships</span>
+          </h3>
+          <ul className="flex flex-col gap-2.5">
+            {[...activeInnings.partnerships].reverse().map((p, idx) => {
+              const p1Id = p.batterIds[0] ?? null;
+              const p2Id = p.batterIds[1] ?? null;
+              const p1 = p1Id ? playersById[p1Id] : null;
+              const p2 = p2Id ? playersById[p2Id] : null;
+              const p1Runs = p1Id ? (p.batterRuns?.[p1Id] ?? 0) : 0;
+              const p2Runs = p2Id ? (p.batterRuns?.[p2Id] ?? 0) : 0;
+              const p1Balls = p1Id ? (p.batterBalls?.[p1Id] ?? 0) : 0;
+              const p2Balls = p2Id ? (p.batterBalls?.[p2Id] ?? 0) : 0;
+              const maxSideRuns = Math.max(1, p1Runs, p2Runs, p.runs);
+              const leftPct = Math.min(100, (p1Runs / maxSideRuns) * 100);
+              const rightPct = Math.min(100, (p2Runs / maxSideRuns) * 100);
+
+              return (
+                <li
+                  key={`${idx}-${p.batterIds.join("-")}-${p.runs}-${p.balls}`}
+                  className={`flex flex-col gap-2 rounded-2xl border px-3 py-2.5 text-xs ${
+                    idx === 0 && !p.isOut
+                      ? "border-lime-300 bg-lime-50/70 dark:border-lime-700/60 dark:bg-lime-950/30"
+                      : "border-neutral-200 bg-neutral-50/60 dark:border-neutral-700 dark:bg-neutral-800/60"
+                  }`}
+                >
+                  {/* Top row: Total partnership runs (balls) centered */}
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span className="text-xs font-black tabular-nums text-neutral-900 dark:text-white">
+                      {p.runs}
+                      <span className="ml-0.5 text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">
+                        ({p.balls})
+                      </span>
+                    </span>
+                    {idx === 0 && !p.isOut && (
+                      <span className="shrink-0 rounded bg-lime-400 px-1 py-px text-[8px] font-black uppercase text-lime-950">
+                        Live
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Main row: Left Player | Center Split Horizontal Bar | Right Player */}
+                  <div className="flex items-center gap-2">
+                    {/* Left Player */}
+                    <div className="flex w-[31%] min-w-0 items-center gap-1.5">
+                      {p1 && <PlayerAvatar player={p1} size="size-6" />}
+                      <div className="min-w-0">
+                        <p className="truncate text-[11px] font-bold leading-tight text-neutral-900 dark:text-white">
+                          {p1?.name ?? "—"}
+                        </p>
+                        <p className="text-[10px] font-bold tabular-nums text-lime-700 dark:text-lime-400">
+                          {p1Runs}
+                          <span className="font-normal text-neutral-400">
+                            ({p1Balls})
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Center Split Bar: grows left for Player 1, right for Player 2 */}
+                    <div className="flex flex-1 items-center">
+                      <div className="flex h-2.5 flex-1 justify-end overflow-hidden rounded-l-full bg-neutral-200/80 dark:bg-neutral-700/70">
+                        <div
+                          className="h-full rounded-l-full bg-lime-500 transition-all duration-500"
+                          style={{ width: `${leftPct}%` }}
+                        />
+                      </div>
+                      <div className="h-4 w-0.5 shrink-0 bg-neutral-400 dark:bg-neutral-500" />
+                      <div className="flex h-2.5 flex-1 justify-start overflow-hidden rounded-r-full bg-neutral-200/80 dark:bg-neutral-700/70">
+                        <div
+                          className="h-full rounded-r-full bg-neutral-900 transition-all duration-500 dark:bg-white"
+                          style={{ width: `${rightPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Right Player */}
+                    <div className="flex w-[31%] min-w-0 items-center justify-end gap-1.5 text-right">
+                      <div className="min-w-0">
+                        <p className="truncate text-[11px] font-bold leading-tight text-neutral-900 dark:text-white">
+                          {p2?.name ?? "—"}
+                        </p>
+                        <p className="text-[10px] font-bold tabular-nums text-neutral-900 dark:text-neutral-200">
+                          {p2Runs}
+                          <span className="font-normal text-neutral-400">
+                            ({p2Balls})
+                          </span>
+                        </p>
+                      </div>
+                      {p2 && <PlayerAvatar player={p2} size="size-6" />}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* Completed Overs Summary Cards (every completed over, newest first) */}
+      {activeInnings.completedOversSummary?.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          {[...activeInnings.completedOversSummary].reverse().map((ov) => {
+            const bowlers = ov.bowlerIds
+              .map((id) => playersById[id])
+              .filter(Boolean);
+            const batters = ov.batterIds
+              .map((id) => playersById[id])
+              .filter(Boolean);
+            return (
+              <section
+                key={`completed-ov-${ov.overNumber}`}
+                className="rounded-3xl border border-neutral-200 p-3.5 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-700/70"
+              >
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h3 className="shrink-0 text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-white">
+                      Over {ov.overNumber}
+                    </h3>
+                    {bowlers.map((b) => (
+                      <span
+                        key={b.id}
+                        className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 py-0.5 pr-2 pl-0.5 text-[11px] font-bold text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white"
+                      >
+                        <PlayerAvatar player={b} size="size-5" />
+                        <span className="max-w-24 truncate">{b.name}</span>
+                      </span>
+                    ))}
+                  </div>
+                  <span className="shrink-0 text-[11px] font-black text-neutral-900 dark:text-white">
+                    {ov.runs}R · {ov.wickets}W
+                  </span>
+                </div>
+
+                {batters.length > 0 && (
+                  <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                      Faced:
+                    </span>
+                    {batters.map((bat) => (
+                      <span
+                        key={bat.id}
+                        className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 py-0.5 pr-2 pl-0.5 text-[11px] font-semibold text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                      >
+                        <PlayerAvatar player={bat} size="size-5" />
+                        <span className="max-w-24 truncate">{bat.name}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {ov.balls.map((ball, idx) => (
+                    <span
+                      key={`ov-${ov.overNumber}-${idx}-${ball.label}-${ball.runs}`}
+                      className={`rounded-lg border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-black dark:border-neutral-700 dark:bg-neutral-800 ${getDeliveryTextClass(
+                        ball.label,
+                      )}`}
+                    >
+                      {ball.label}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Carry over 1st Innings Scorecard during 2nd Innings */}
+      {currentInnings === 2 && innings1 && (
+        <section className="rounded-3xl border border-neutral-200 p-3.5 dark:border-neutral-700">
+          <div className="mb-2.5 flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-white">
+              1st Innings Summary
+            </h3>
+            <span className="rounded-lg bg-neutral-100 px-2 py-0.5 text-xs font-black text-neutral-900 dark:bg-neutral-800 dark:text-white">
+              {innings1.runs}/{innings1.wickets} (
+              {formatOvers(innings1.legalBalls)})
+            </span>
+          </div>
+
+          {/* 1st Innings Extras Bowled */}
+          <div className="mb-3 grid grid-cols-4 gap-1.5 text-center">
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 py-1.5 dark:border-neutral-700 dark:bg-neutral-800/60">
+              <p className="text-sm font-black text-neutral-900 dark:text-white">
+                {innings1.extras?.noBalls ?? 0}
+              </p>
+              <p className="text-[8px] font-bold uppercase text-neutral-500">
+                NB
+              </p>
+            </div>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 py-1.5 dark:border-neutral-700 dark:bg-neutral-800/60">
+              <p className="text-sm font-black text-neutral-900 dark:text-white">
+                {innings1.extras?.wides ?? 0}
+              </p>
+              <p className="text-[8px] font-bold uppercase text-neutral-500">
+                WD
+              </p>
+            </div>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 py-1.5 dark:border-neutral-700 dark:bg-neutral-800/60">
+              <p className="text-sm font-black text-neutral-900 dark:text-white">
+                {innings1.extras?.deadBalls ?? 0}
+              </p>
+              <p className="text-[8px] font-bold uppercase text-neutral-500">
+                DB
+              </p>
+            </div>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 py-1.5 dark:border-neutral-700 dark:bg-neutral-800/60">
+              <p className="text-sm font-black text-amber-600 dark:text-amber-400">
+                {innings1.illegalBalls ?? 0}
+              </p>
+              <p className="text-[8px] font-bold uppercase text-neutral-500">
+                Illegal
+              </p>
+            </div>
+          </div>
+
+          <div className="mb-3 overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-700">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+                <tr>
+                  <th className="px-2.5 py-1.5">Batter</th>
+                  <th className="px-1.5 py-1.5 text-right">R(B)</th>
+                  <th className="px-1.5 py-1.5 text-right">4&apos;s</th>
+                  <th className="px-2.5 py-1.5 text-right">6&apos;s</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                {innings1BattingRosterIds.map((pid) => {
+                  const p = playersById[pid];
+                  const st = innings1.playerStats?.[pid];
+                  if (!p) return null;
+                  const didBat =
+                    (st?.ballsFaced ?? 0) > 0 ||
+                    (st?.runs ?? 0) > 0 ||
+                    innings1.outPlayerIds?.includes(pid);
+                  const isOut = innings1.outPlayerIds?.includes(pid);
+                  return (
+                    <tr key={`i1-bat-${pid}`}>
+                      <td className="px-2.5 py-1.5 font-semibold text-neutral-900 dark:text-white">
+                        <span className="flex items-center gap-1.5">
+                          <PlayerAvatar player={p} size="size-5" />
+                          <span className="truncate">{p.name}</span>
+                        </span>
+                      </td>
+                      <td className="px-1.5 py-1.5 text-right font-bold text-neutral-900 dark:text-white">
+                        {didBat ? (
+                          <>
+                            {st?.runs ?? 0}
+                            {!isOut ? "*" : ""}
+                            <span className="ml-0.5 text-[10px] font-normal text-neutral-400">
+                              ({st?.ballsFaced ?? 0})
+                            </span>
+                          </>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
+                      <td className="px-1.5 py-1.5 text-right font-bold text-fuchsia-700 dark:text-fuchsia-400">
+                        {didBat ? (st?.fours ?? 0) : "-"}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-bold text-emerald-700 dark:text-emerald-400">
+                        {didBat ? (st?.sixes ?? 0) : "-"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-700">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+                <tr>
+                  <th className="px-2.5 py-1.5">Bowler</th>
+                  <th className="px-1.5 py-1.5 text-right">Ov</th>
+                  <th className="px-1.5 py-1.5 text-right">R</th>
+                  <th className="px-2.5 py-1.5 text-right">W</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                {innings1BowlingRosterIds
+                  .filter((pid) => {
+                    const st = innings1.playerStats?.[pid];
+                    return st && (st.ballsBowled > 0 || st.runsConceded > 0);
+                  })
+                  .map((pid) => {
+                    const p = playersById[pid];
+                    const st = innings1.playerStats?.[pid];
+                    if (!p || !st) return null;
+                    return (
+                      <tr key={`i1-bowl-${pid}`}>
+                        <td className="px-2.5 py-1.5 font-semibold text-neutral-900 dark:text-white">
+                          <span className="flex items-center gap-1.5">
+                            <PlayerAvatar player={p} size="size-5" />
+                            <span className="truncate">{p.name}</span>
+                          </span>
+                        </td>
+                        <td className="px-1.5 py-1.5 text-right text-neutral-600 dark:text-neutral-400">
+                          {formatOvers(st.ballsBowled)}
+                        </td>
+                        <td className="px-1.5 py-1.5 text-right font-semibold text-neutral-900 dark:text-white">
+                          {st.runsConceded}
+                        </td>
+                        <td className="px-2.5 py-1.5 text-right font-black text-lime-700 dark:text-lime-400">
+                          {st.wickets}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>

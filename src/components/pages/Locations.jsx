@@ -25,6 +25,8 @@ import {
   exportLocationData,
   getLocations,
   getMatches,
+  getSessionHoursMap,
+  saveSessionHoursMap,
 } from "@/helpers/storage";
 
 const HOUR_PRESETS = [1, 2, 3];
@@ -100,10 +102,15 @@ export default function Locations() {
   const [defaultHours, setDefaultHours] = useState(2);
   const [customHoursInput, setCustomHoursInput] = useState("");
   const [sessionHoursMap, setSessionHoursMap] = useState({});
+  const [draftHoursMap, setDraftHoursMap] = useState({});
+  const [savedSessionKey, setSavedSessionKey] = useState("");
 
   useEffect(() => {
     setLocations(getLocations());
     setMatches(getMatches());
+    const storedHours = getSessionHoursMap();
+    setSessionHoursMap(storedHours);
+    setDraftHoursMap(storedHours);
     setHydrated(true);
   }, []);
 
@@ -401,26 +408,49 @@ export default function Locations() {
                       </span>
                     )}
                   </div>
-                  <label className="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-400">
+                  <div className="inline-flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400">
                     <span>Hrs:</span>
                     <input
                       type="number"
                       min="0.5"
                       max="24"
                       step="0.5"
-                      value={s.hours}
+                      value={draftHoursMap[s.key] ?? s.hours}
                       onChange={(e) => {
-                        const v = Number.parseFloat(e.target.value);
-                        if (!Number.isNaN(v) && v > 0) {
-                          setSessionHoursMap((prev) => ({
-                            ...prev,
-                            [s.key]: v,
-                          }));
-                        }
+                        setDraftHoursMap((prev) => ({
+                          ...prev,
+                          [s.key]: e.target.value,
+                        }));
                       }}
                       className="w-12 rounded-lg border border-neutral-200 bg-white px-1.5 py-0.5 text-center text-[11px] font-bold text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                     />
-                  </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const raw = draftHoursMap[s.key] ?? s.hours;
+                        const v = Number.parseFloat(raw);
+                        if (!Number.isNaN(v) && v > 0 && v <= 24) {
+                          vibrate(12);
+                          const next = { ...sessionHoursMap, [s.key]: v };
+                          setSessionHoursMap(next);
+                          saveSessionHoursMap(next);
+                          setSavedSessionKey(s.key);
+                          setTimeout(() => {
+                            setSavedSessionKey((cur) =>
+                              cur === s.key ? "" : cur,
+                            );
+                          }, 1800);
+                        }
+                      }}
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition-all active:scale-95 ${
+                        savedSessionKey === s.key
+                          ? "bg-lime-500 text-lime-950"
+                          : "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                      }`}
+                    >
+                      {savedSessionKey === s.key ? "Saved" : "Save"}
+                    </button>
+                  </div>
                 </div>
               </li>
             ))}

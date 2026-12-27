@@ -132,7 +132,11 @@ export function computeInnings(
   deliveries,
   target = null,
   maxWickets = Infinity,
+  runRules = null,
 ) {
+  const wideExtraRun = runRules?.wideRun ? 1 : 0;
+  const noBallExtraRun = runRules?.noBallRun ? 1 : 0;
+
   let runs = 0;
   let wickets = 0;
   let legalBalls = 0;
@@ -151,6 +155,29 @@ export function computeInnings(
   const keeperCatches = {};
   const stumpings = {};
   const playerStats = {};
+  const fallOfWickets = [];
+  const partnerships = [];
+  const completedOversSummary = [];
+
+  let activeP = {
+    batterIds: [],
+    batterRuns: {},
+    batterBalls: {},
+    runs: 0,
+    balls: 0,
+    isOut: false,
+    wicketNumber: null,
+    outBatterId: null,
+  };
+
+  const ensureBatterInPartnership = (id) => {
+    if (!id) return;
+    if (!activeP.batterIds.includes(id)) {
+      if (activeP.batterIds.length < 2) {
+        activeP.batterIds.push(id);
+      }
+    }
+  };
 
   const ensurePlayer = (id) => {
     if (!id) return null;
@@ -160,38 +187,92 @@ export function computeInnings(
     return playerStats[id];
   };
 
-  // Track maiden overs: 6 legal deliveries bowled by the SAME bowler with 0 runs conceded in that over
+  // Track maiden overs & per-over summaries
   let currentOverLegal = 0;
   let currentOverRuns = 0;
+  let currentOverWickets = 0;
   const currentOverBowlers = new Set();
+  const currentOverBatters = new Set();
+  let currentOverBalls = [];
 
   for (const ball of deliveries) {
     const isNoBall = ball.type === "NB" || ball.type === "NB_W";
-    const isWide = ball.type === "WD";
+    const isWide = ball.type === "WD" || ball.type === "WD_STUMP";
     const isDeadBall = ball.type === "DB" || ball.type === "DB_W";
     const isNbW = ball.type === "NB_W";
     const isDbW = ball.type === "DB_W";
+    const extraPenalty =
+      (isWide ? wideExtraRun : 0) + (isNoBall ? noBallExtraRun : 0);
+    const totalBallRuns = ball.runs + extraPenalty;
 
-    runs += ball.runs;
+    runs += totalBallRuns;
     if (isNoBall) extras.noBalls += 1;
     if (isWide) extras.wides += 1;
     if (isDeadBall) extras.deadBalls += 1;
     if (isNbW) extras.nbW += 1;
     if (isDbW) extras.dbW += 1;
 
+    // Check for manual batter switch (single-batter or two-batter switch)
+    // Normal strike rotation (A/B <-> B/A) keeps the exact same pair and continues the partnership.
+    const incomingPair = [ball.batterId, ball.nonStrikerId].filter(Boolean);
+    const activePairSet = new Set(activeP.batterIds);
+    const pairChanged =
+      incomingPair.length > 0 &&
+      activeP.batterIds.length > 0 &&
+      (activeP.runs > 0 || activeP.balls > 0) &&
+      (incomingPair.length !== activeP.batterIds.length ||
+        incomingPair.some((id) => !activePairSet.has(id)));
+    if (pairChanged) {
+      partnerships.push({
+        ...activeP,
+        batterIds: [...activeP.batterIds],
+        batterRuns: { ...activeP.batterRuns },
+        batterBalls: { ...activeP.batterBalls },
+        isOut: false,
+        wicketNumber: null,
+        outBatterId: null,
+      });
+      activeP = {
+        batterIds: [...incomingPair].slice(0, 2),
+        batterRuns: {},
+        batterBalls: {},
+        runs: 0,
+        balls: 0,
+        isOut: false,
+        wicketNumber: null,
+        outBatterId: null,
+      };
+    }
+
+    ensureBatterInPartnership(ball.batterId);
+    ensureBatterInPartnership(ball.nonStrikerId);
+    activeP.runs += totalBallRuns;
+    if (ball.isLegal) activeP.balls += 1;
+    if (ball.batterId) {
+      activeP.batterRuns[ball.batterId] =
+        (activeP.batterRuns[ball.batterId] ?? 0) + ball.runs;
+      if (ball.isLegal) {
+        activeP.batterBalls[ball.batterId] =
+          (activeP.batterBalls[ball.batterId] ?? 0) + 1;
+      }
+    }
+
     if (ball.isWicket) {
       wickets += 1;
+      currentOverWickets += 1;
       const outId = ball.dismissedBatterId || ball.batterId;
+      ensureBatterInPartnership(outId);
+      const dismissalType =
+        ball.dismissalType ?? (ball.isRunOut ? "RUN_OUT" : "BOWLED");
       if (outId && !outPlayerIds.includes(outId)) {
         outPlayerIds.push(outId);
-        const dismissalType =
-          ball.dismissalType ?? (ball.isRunOut ? "RUN_OUT" : "BOWLED");
         dismissals[outId] = dismissalType;
         dismissalDetails[outId] = {
           type: dismissalType,
           fielderId: ball.fielderId ?? null,
           bowlerId: ball.bowlerId ?? null,
           isKeeperCatch: Boolean(ball.isKeeperCatch),
+          isWide: Boolean(isWide),
         };
       }
       if (ball.dismissalType === "CAUGHT" && ball.fielderId) {
@@ -204,6 +285,41 @@ export function computeInnings(
       if (ball.dismissalType === "STUMPED" && ball.fielderId) {
         stumpings[ball.fielderId] = (stumpings[ball.fielderId] ?? 0) + 1;
       }
+
+      const overNumAtWkt = Math.floor(legalBalls / 6);
+      const ballNumAtWkt = (legalBalls % 6) + (ball.isLegal ? 1 : 0);
+      fallOfWickets.push({
+        wicketNumber: wickets,
+        score: runs,
+        overLabel: ball.isLegal
+          ? formatOvers(legalBalls + 1)
+          : `${overNumAtWkt}.${ballNumAtWkt}${isWide ? " wd" : ""}`,
+        batterId: outId,
+        dismissalType,
+        fielderId: ball.fielderId ?? null,
+        bowlerId: ball.bowlerId ?? null,
+        isWide: Boolean(isWide),
+      });
+
+      partnerships.push({
+        ...activeP,
+        batterIds: [...activeP.batterIds],
+        batterRuns: { ...activeP.batterRuns },
+        batterBalls: { ...activeP.batterBalls },
+        isOut: true,
+        wicketNumber: wickets,
+        outBatterId: outId,
+      });
+      activeP = {
+        batterIds: activeP.batterIds.filter((bid) => bid !== outId),
+        batterRuns: {},
+        batterBalls: {},
+        runs: 0,
+        balls: 0,
+        isOut: false,
+        wicketNumber: null,
+        outBatterId: null,
+      };
     }
 
     if (ball.isLegal) {
@@ -236,11 +352,11 @@ export function computeInnings(
 
     const bowler = ensurePlayer(ball.bowlerId);
     if (bowler) {
-      bowler.runsConceded += ball.runs;
+      bowler.runsConceded += totalBallRuns;
       bowler.totalBallsBowled += 1;
       if (isNoBall) {
         bowler.noBalls += 1;
-        bowler.runsFromNoBalls += ball.runs;
+        bowler.runsFromNoBalls += ball.runs + noBallExtraRun;
       }
       if (isWide) bowler.wides += 1;
       if (isDeadBall) {
@@ -271,8 +387,10 @@ export function computeInnings(
       }
     }
 
-    currentOverRuns += ball.runs;
+    currentOverRuns += totalBallRuns;
     if (ball.bowlerId) currentOverBowlers.add(ball.bowlerId);
+    if (ball.batterId) currentOverBatters.add(ball.batterId);
+    currentOverBalls.push(ball);
     if (ball.isLegal) {
       currentOverLegal += 1;
       if (currentOverLegal === 6) {
@@ -281,11 +399,27 @@ export function computeInnings(
           const maidenBowler = ensurePlayer(maidenBowlerId);
           if (maidenBowler) maidenBowler.maidenOvers += 1;
         }
+        completedOversSummary.push({
+          overNumber: completedOversSummary.length + 1,
+          bowlerIds: Array.from(currentOverBowlers),
+          batterIds: Array.from(currentOverBatters),
+          balls: currentOverBalls,
+          runs: currentOverRuns,
+          wickets: currentOverWickets,
+        });
         currentOverLegal = 0;
         currentOverRuns = 0;
+        currentOverWickets = 0;
         currentOverBowlers.clear();
+        currentOverBatters.clear();
+        currentOverBalls = [];
       }
     }
+  }
+
+  const allPartnerships = [...partnerships];
+  if (activeP.runs > 0 || activeP.balls > 0) {
+    allPartnerships.push({ ...activeP, batterIds: [...activeP.batterIds] });
   }
 
   return {
@@ -301,6 +435,13 @@ export function computeInnings(
     keeperCatches,
     stumpings,
     playerStats,
+    fallOfWickets,
+    partnerships: allPartnerships,
+    activePartnership:
+      activeP.batterIds.length > 0 || activeP.runs > 0 || activeP.balls > 0
+        ? { ...activeP, batterIds: [...activeP.batterIds] }
+        : null,
+    completedOversSummary,
     allOut: maxWickets > 0 && wickets >= maxWickets,
     chased: target !== null && runs > target,
   };

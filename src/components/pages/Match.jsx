@@ -92,6 +92,10 @@ export default function Match() {
   const [previousBowlerId, setPreviousBowlerId] = useState("");
   const [pendingExtraType, setPendingExtraType] = useState(null); // "NB" | "DB" | null
   const [extraRunOut, setExtraRunOut] = useState(false);
+  const [runRules, setRunRules] = useState({
+    wideRun: false,
+    noBallRun: false,
+  });
   const [ballAnim, setBallAnim] = useState(null);
   const [overUpAnim, setOverUpAnim] = useState(null);
   const [duckAnim, setDuckAnim] = useState(null);
@@ -135,6 +139,7 @@ export default function Match() {
       setNonStrikerId(snapshot.nonStrikerId ?? "");
       setBowlerId(snapshot.bowlerId ?? "");
       setPreviousBowlerId(snapshot.previousBowlerId ?? "");
+      setRunRules(snapshot.runRules ?? { wideRun: false, noBallRun: false });
       setMatchStartedAt(snapshot.matchStartedAt ?? new Date().toISOString());
       setPhase("scoring");
       setIsMatchLive(true);
@@ -183,6 +188,7 @@ export default function Match() {
         nonStrikerId,
         bowlerId,
         previousBowlerId,
+        runRules,
         matchStartedAt,
       });
     } else {
@@ -212,6 +218,7 @@ export default function Match() {
     nonStrikerId,
     bowlerId,
     previousBowlerId,
+    runRules,
     matchStartedAt,
   ]);
 
@@ -287,12 +294,18 @@ export default function Match() {
       : effectiveSideBIds.length;
 
   const innings1 = useMemo(
-    () => computeInnings(innings1Balls, null, firstInningsMaxWickets),
-    [innings1Balls, firstInningsMaxWickets],
+    () => computeInnings(innings1Balls, null, firstInningsMaxWickets, runRules),
+    [innings1Balls, firstInningsMaxWickets, runRules],
   );
   const innings2 = useMemo(
-    () => computeInnings(innings2Balls, innings1.runs, secondInningsMaxWickets),
-    [innings2Balls, innings1.runs, secondInningsMaxWickets],
+    () =>
+      computeInnings(
+        innings2Balls,
+        innings1.runs,
+        secondInningsMaxWickets,
+        runRules,
+      ),
+    [innings2Balls, innings1.runs, secondInningsMaxWickets, runRules],
   );
 
   const activeInnings = currentInnings === 1 ? innings1 : innings2;
@@ -851,11 +864,20 @@ export default function Match() {
 
     vibrate(animKind === "wicket" ? [35, 30, 50] : 22);
 
-    const nextBalls = [...activeDeliveries, delivery];
+    const enrichedDelivery = {
+      ...delivery,
+      nonStrikerId: delivery.nonStrikerId ?? nonStrikerId,
+    };
+    const nextBalls = [...activeDeliveries, enrichedDelivery];
     const nextState =
       currentInnings === 1
-        ? computeInnings(nextBalls, null, firstInningsMaxWickets)
-        : computeInnings(nextBalls, innings1.runs, secondInningsMaxWickets);
+        ? computeInnings(nextBalls, null, firstInningsMaxWickets, runRules)
+        : computeInnings(
+            nextBalls,
+            innings1.runs,
+            secondInningsMaxWickets,
+            runRules,
+          );
 
     if (currentInnings === 1) {
       setInnings1Balls(nextBalls);
@@ -1042,29 +1064,31 @@ export default function Match() {
     dismissalType,
     fielderId,
     isKeeperCatch = false,
+    isWide = false,
   }) {
     setShowWicketTypeModal(false);
     const labelMap = {
       CAUGHT: isKeeperCatch ? "W (KC)" : "W",
-      STUMPED: "W (ST)",
+      STUMPED: isWide ? "WD+ST" : "W (ST)",
       BOWLED: "W",
       SELF_OUT: "W (HW)",
     };
     const titleMap = {
       CAUGHT: isKeeperCatch ? "KEEPER CATCH!" : "CAUGHT OUT!",
-      STUMPED: "STUMPED!",
+      STUMPED: isWide ? "WIDE + STUMPED!" : "STUMPED!",
       BOWLED: "BOWLED!",
       SELF_OUT: "SELF OUT!",
     };
 
     recordDelivery(
       {
-        type: "WICKET",
+        type: isWide ? "WD_STUMP" : "WICKET",
         dismissalType,
         fielderId,
         isKeeperCatch: Boolean(isKeeperCatch),
+        isWide: Boolean(isWide),
         runs: 0,
-        isLegal: true,
+        isLegal: !isWide,
         isWicket: true,
         isRunOut: dismissalType === "SELF_OUT",
         dismissedBatterId: strikerId,
@@ -1218,10 +1242,17 @@ export default function Match() {
     setOverUpAnim(null);
     setDuckAnim(null);
 
-    const restoreBowlers = (nextBalls) => {
+    const restoreFromBalls = (nextBalls) => {
       const lastBall = nextBalls[nextBalls.length - 1];
       if (lastBall?.bowlerId) {
         setBowlerId(lastBall.bowlerId);
+      }
+      if (lastBall?.batterId) {
+        // Restore exact striker & non-striker who faced the previous ball
+        setStrikerId(lastBall.batterId);
+        if (lastBall.nonStrikerId !== undefined) {
+          setNonStrikerId(lastBall.nonStrikerId);
+        }
       }
       const prevIds = getPreviousOverBowlerIds(nextBalls);
       setPreviousBowlerId(prevIds[prevIds.length - 1] ?? "");
@@ -1230,18 +1261,14 @@ export default function Match() {
     if (currentInnings === 1) {
       const nextBalls = innings1Balls.slice(0, -1);
       setInnings1Balls(nextBalls);
-      restoreBowlers(nextBalls);
+      restoreFromBalls(nextBalls);
     } else if (innings2Balls.length > 0) {
       const nextBalls = innings2Balls.slice(0, -1);
       setInnings2Balls(nextBalls);
-      restoreBowlers(nextBalls);
+      restoreFromBalls(nextBalls);
     } else {
       setCurrentInnings(1);
-      restoreBowlers(innings1Balls);
-      const lastInn1Ball = innings1Balls[innings1Balls.length - 1];
-      if (lastInn1Ball?.batterId) {
-        setStrikerId(lastInn1Ball.batterId);
-      }
+      restoreFromBalls(innings1Balls);
     }
   }
 
@@ -1253,11 +1280,13 @@ export default function Match() {
       balls1Override,
       null,
       firstInningsMaxWickets,
+      runRules,
     );
     const finalInn2 = computeInnings(
       balls2Override,
       finalInn1.runs,
       secondInningsMaxWickets,
+      runRules,
     );
     const sideAInnings = firstInningsSide === "SIDE_A" ? finalInn1 : finalInn2;
     const sideBInnings = firstInningsSide === "SIDE_B" ? finalInn1 : finalInn2;
@@ -1333,6 +1362,7 @@ export default function Match() {
       firstInningsSide,
       winnerSide: resolvedWinnerSide,
       jokerId: jokerId || null,
+      runRules,
       sideA: {
         captainId: captainAId,
         displayName: sideAName,
@@ -1507,6 +1537,8 @@ export default function Match() {
           previousMatch={previousMatch}
           onUsePreviousTeams={handleUsePreviousTeams}
           onPopulateRandomTeams={handlePopulateRandomTeams}
+          runRules={runRules}
+          setRunRules={setRunRules}
         />
       )}
 
@@ -1521,6 +1553,17 @@ export default function Match() {
           currentInnings={currentInnings}
           totalOvers={activeTotalOvers}
           activeInnings={activeInnings}
+          innings1={innings1}
+          innings1BattingRosterIds={
+            firstInningsSide === "SIDE_A"
+              ? effectiveSideAIds
+              : effectiveSideBIds
+          }
+          innings1BowlingRosterIds={
+            firstInningsSide === "SIDE_A"
+              ? effectiveSideBIds
+              : effectiveSideAIds
+          }
           activeMaxWickets={activeMaxWickets}
           wicketsRemaining={wicketsRemaining}
           targetRuns={targetRuns}
@@ -1575,6 +1618,17 @@ export default function Match() {
             setShowDeleteModal(true);
           }}
           onNewMatch={handleNewMatch}
+          scorecardData={{
+            firstInningsSide,
+            sideAName,
+            sideBName,
+            innings1,
+            innings2,
+            sideAPlayerIds: effectiveSideAIds,
+            sideBPlayerIds: effectiveSideBIds,
+            playersById,
+            jokerId,
+          }}
         />
       )}
 

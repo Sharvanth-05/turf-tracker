@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   theme: "turf-tracker:theme",
   lastTeams: "turf-tracker:last-teams",
   defaultLocationId: "turf-tracker:default-location-id",
+  sessionHours: "turf-tracker:session-hours",
 };
 
 function isBrowser() {
@@ -120,6 +121,26 @@ export function addLocation({
   const updated = [newLocation, ...locations];
   writeList(STORAGE_KEYS.locations, updated);
   return updated;
+}
+
+export function getSessionHoursMap() {
+  if (!isBrowser()) return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.sessionHours);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSessionHoursMap(map) {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.sessionHours, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function getDefaultLocationId() {

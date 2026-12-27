@@ -24,6 +24,13 @@ const CORE_ITEMS = [
     activeClass:
       "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-800",
   },
+  {
+    href: "/locations",
+    label: "Location",
+    Icon: LuGoal,
+    activeClass:
+      "border-neutral-200 bg-neutral-800 text-neutral-100 inset-shadow-[0_0_5px] inset-shadow-neutral-200 dark:border-neutral-300 dark:bg-white dark:text-neutral-800 dark:inset-shadow-[0_0_5px] dark:inset-shadow-neutral-900/50",
+  },
 ];
 
 const HEADER_ITEMS = [
@@ -33,13 +40,6 @@ const HEADER_ITEMS = [
     Icon: PiUserPlusBold,
     activeClass:
       "border-lime-200 bg-lime-400/90 text-lime-900 inset-shadow-[0_0_5px] inset-shadow-lime-700",
-  },
-  {
-    href: "/locations",
-    label: "Location",
-    Icon: LuGoal,
-    activeClass:
-      "border-neutral-200 bg-neutral-800 text-neutral-100 inset-shadow-[0_0_5px] inset-shadow-neutral-200 dark:border-neutral-300 dark:bg-white dark:text-neutral-800 dark:inset-shadow-[0_0_5px] dark:inset-shadow-neutral-900/50",
   },
 ];
 

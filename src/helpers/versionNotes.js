@@ -1,5 +1,34 @@
 export const VERSION_NOTES = [
   {
+    version: "v.1.3",
+    date: "27 December 2026",
+    title: "Partnerships, Match Details & Rules",
+    features: [
+      "Added real-world cricket Partnership tracking (runs, balls, per-batter split horizontal bar, live pair) shown on Live Scoring and the Match Scorecard page; splits on wickets as well as single- and two-batter switches.",
+      "Added Greatest Partnership filter in Rankings.",
+      "Added Wide + Stump toggle inside Stump Out modal (ball not counted, wicket counts).",
+      "Added Pre-Match Runs Considered card with Wide (+1) and No-Ball (+1) toggles.",
+      "Carried over 1st Innings Summary (batting, bowling with avatars, and Extras strip) throughout 2nd Innings in Live Scoring.",
+      "Added completed overs summary cards for every over (newest first) with Over number, bowler avatar(s), batters faced avatars, runs/wickets, and deliveries.",
+      "Replaced the scorecard popup with a dedicated Match Scorecard page (/matches/[id]) featuring both innings, Extras (NB/WD/DB/Illegal), Partnerships, Fall of Wickets (with dismissal method & fielder/bowler avatars), and Ball-by-Ball breakdown.",
+      "Redesigned the Home page with bg.png background, transparent bordered header, white-locked branding, dark-theme logo tile across themes, and a live Top Cap Holders + Batting Form showcase.",
+      "Updated Match Summary win screen to smoothly compact upward after 1 second and reveal an in-flow scrollable scorecard matching Live Scoring (with Extras & player avatars).",
+    ],
+    improvements: [
+      "Added Location button to the bottom navigation bar on the Home page.",
+      "Displayed (-) instead of 0 on the Player Stats batting graph when a player did not bat.",
+      "Counted matches batted for batting rankings and matches bowled for bowling rankings instead of overall matches played.",
+      "Added white-text support for the Home page batting trend graph.",
+      "Applied consistent dark-theme inset shadows and player avatars across Match Scorecard, Fall of Wickets, Ball-by-Ball, Over cards, and Match Summary.",
+    ],
+    fixes: [
+      "Fixed Undo across an over boundary so striker and non-striker restore accurately from the previous delivery.",
+      "Added Save button and localStorage persistence for Session Breakdown hours on the Locations page.",
+      "Fixed computePlayerStats inningsFilter reference error affecting Stats and Rankings.",
+      "Wrapped LiveMatchProvider in Suspense in layout.jsx to fix Next.js 16 prerender error on /matches/[id].",
+    ],
+  },
+  {
     version: "v.1.2",
     date: "26 December 2026",
     title: "Caps, Cost Calc & Live Controls",

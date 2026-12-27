@@ -29,7 +29,6 @@ import {
   LocationAvatar,
   PlayerAvatar,
 } from "@/components/match/MatchPickers";
-import InningsScorecardModal from "@/components/stats/InningsScorecardModal";
 import {
   AnimatedNumber,
   DismissalBarChart,
@@ -114,7 +113,6 @@ export default function Stats() {
   const [expandedMatchId, setExpandedMatchId] = useState(null);
   const [matchToDelete, setMatchToDelete] = useState(null);
   const [matchSortOrder, setMatchSortOrder] = useState("desc"); // "desc" = newest first
-  const [scorecardMatch, setScorecardMatch] = useState(null);
 
   useEffect(() => {
     const loadedPlayers = getPlayers();
@@ -1070,17 +1068,14 @@ export default function Stats() {
                                     </span>
                                   </span>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      vibrate(9);
-                                      setScorecardMatch(match);
-                                    }}
+                                  <Link
+                                    href={`/matches/${match.id}`}
+                                    onClick={() => vibrate(9)}
                                     className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-900 px-2.5 py-1 text-[10px] font-bold text-white transition-transform active:scale-95 dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
                                   >
                                     <LuClipboardList className="size-3.5" />
                                     <span>Scorecard</span>
-                                  </button>
+                                  </Link>
 
                                   {tossCap && (
                                     <span>
@@ -1674,14 +1669,6 @@ export default function Stats() {
             </div>
           )}
         </>
-      )}
-
-      {scorecardMatch && (
-        <InningsScorecardModal
-          match={scorecardMatch}
-          playersById={playersById}
-          onClose={() => setScorecardMatch(null)}
-        />
       )}
 
       {matchToDelete && (

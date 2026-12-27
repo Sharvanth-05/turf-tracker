@@ -38,6 +38,8 @@ export default function WicketTypeModal({
   const [mode, setMode] = useState("CAUGHT");
   // Sub-option inside Caught section: "CAUGHT" | "STUMPED" | "KEEPER_CATCH" (defaults to "CAUGHT")
   const [caughtKind, setCaughtKind] = useState("CAUGHT");
+  // Toggle inside Stump Out: whether the delivery was a Wide (ball NOT counted, out IS counted)
+  const [isWideStump, setIsWideStump] = useState(false);
   // Only allow Stump Out when at least one non-bowler fielder is available behind the wickets
   const canStumpOut = bowlingPlayers.some((player) => player.id !== bowler?.id);
   const effectiveKind =
@@ -74,6 +76,7 @@ export default function WicketTypeModal({
       dismissalType: effectiveIsStumpOut ? "STUMPED" : "CAUGHT",
       fielderId,
       isKeeperCatch: effectiveKind === "KEEPER_CATCH",
+      isWide: effectiveIsStumpOut && isWideStump,
     });
   }
 
@@ -180,6 +183,40 @@ export default function WicketTypeModal({
                 </button>
               )}
             </div>
+
+            {effectiveIsStumpOut && (
+              <div className="mb-3 flex items-center justify-between rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800/80">
+                <div>
+                  <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                    Wide + Stump
+                  </span>
+                  <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                    Ball not counted, wicket counts
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isWideStump}
+                  aria-label="Toggle wide on stump out"
+                  onClick={() => {
+                    vibrate(12);
+                    setIsWideStump((prev) => !prev);
+                  }}
+                  className={`relative flex h-7 w-12 items-center rounded-full p-1 transition-colors active:scale-95 ${
+                    isWideStump
+                      ? "bg-amber-500"
+                      : "bg-neutral-300 dark:bg-neutral-700"
+                  }`}
+                >
+                  <span
+                    className={`size-5 rounded-full bg-white shadow transition-transform ${
+                      isWideStump ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
 
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {effectiveIsStumpOut

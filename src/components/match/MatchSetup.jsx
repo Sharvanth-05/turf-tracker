@@ -51,6 +51,8 @@ export default function MatchSetup({
   previousMatch,
   onUsePreviousTeams,
   onPopulateRandomTeams,
+  runRules = { wideRun: false, noBallRun: false },
+  setRunRules,
 }) {
   const [showCustomOvers, setShowCustomOvers] = useState(
     !QUICK_OVERS.includes(Number(totalOvers)),
@@ -587,6 +589,84 @@ export default function MatchSetup({
                 Bowl
               </button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Runs Considered Card: Wide & No-Ball extra run toggles */}
+      <section className="rounded-3xl border border-neutral-200 p-4 dark:border-neutral-700 dark:bg-neutral-900/60">
+        <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-neutral-700 dark:text-neutral-200">
+          Runs Considered
+        </h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="flex items-center justify-between rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800/70">
+            <div>
+              <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                Wide
+              </p>
+              <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                +1 run
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(runRules?.wideRun)}
+              aria-label="Count +1 run for wide"
+              onClick={() => {
+                vibrate(10);
+                setRunRules?.((prev) => ({
+                  ...prev,
+                  wideRun: !prev?.wideRun,
+                }));
+              }}
+              className={`relative flex h-6 w-11 items-center rounded-full p-0.5 transition-colors active:scale-95 ${
+                runRules?.wideRun
+                  ? "bg-lime-500"
+                  : "bg-neutral-300 dark:bg-neutral-700"
+              }`}
+            >
+              <span
+                className={`size-5 rounded-full bg-white shadow transition-transform ${
+                  runRules?.wideRun ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800/70">
+            <div>
+              <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                No-Ball
+              </p>
+              <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                +1 run
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(runRules?.noBallRun)}
+              aria-label="Count +1 run for no-ball"
+              onClick={() => {
+                vibrate(10);
+                setRunRules?.((prev) => ({
+                  ...prev,
+                  noBallRun: !prev?.noBallRun,
+                }));
+              }}
+              className={`relative flex h-6 w-11 items-center rounded-full p-0.5 transition-colors active:scale-95 ${
+                runRules?.noBallRun
+                  ? "bg-lime-500"
+                  : "bg-neutral-300 dark:bg-neutral-700"
+              }`}
+            >
+              <span
+                className={`size-5 rounded-full bg-white shadow transition-transform ${
+                  runRules?.noBallRun ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
           </div>
         </div>
       </section>

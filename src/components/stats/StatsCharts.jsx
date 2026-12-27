@@ -157,7 +157,7 @@ export function RadialRing({
   );
 }
 
-export function ScoreTrendChart({ scoreLog, animKey }) {
+export function ScoreTrendChart({ scoreLog, animKey, lightText = false }) {
   if (!scoreLog || scoreLog.length === 0) {
     return (
       <p className="py-6 text-center text-xs text-neutral-400">
@@ -245,13 +245,19 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="animate-line-draw stroke-neutral-900 dark:stroke-white"
+          className={
+            lightText
+              ? "animate-line-draw stroke-white"
+              : "animate-line-draw stroke-neutral-900 dark:stroke-white"
+          }
         />
       )}
 
       {points.map((pt, idx) => {
-        const isBest = pt.runs === maxRuns && maxRuns > 0;
-        const scoreLabel = `${pt.runs}${pt.notOut ? "*" : ""}`;
+        const isBest =
+          pt.didBat !== false && pt.runs === maxRuns && maxRuns > 0;
+        const scoreLabel =
+          pt.didBat === false ? "(-)" : `${pt.runs}${pt.notOut ? "*" : ""}`;
         return (
           <g
             key={pt.matchId}
@@ -266,7 +272,9 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
               className={
                 isBest
                   ? "fill-lime-500 stroke-white dark:fill-lime-400 dark:stroke-neutral-900"
-                  : "fill-neutral-900 stroke-white dark:fill-white dark:stroke-neutral-900"
+                  : lightText
+                    ? "fill-white stroke-neutral-900"
+                    : "fill-neutral-900 stroke-white dark:fill-white dark:stroke-neutral-900"
               }
             />
             <text
@@ -277,8 +285,12 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
               fontWeight="800"
               className={
                 isBest
-                  ? "fill-lime-700 dark:fill-lime-400"
-                  : "fill-neutral-900 dark:fill-white"
+                  ? lightText
+                    ? "fill-lime-400"
+                    : "fill-lime-700 dark:fill-lime-400"
+                  : lightText
+                    ? "fill-white"
+                    : "fill-neutral-900 dark:fill-white"
               }
             >
               {scoreLabel}
@@ -289,7 +301,11 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
               textAnchor="middle"
               fontSize="9.5"
               fontWeight="600"
-              className="fill-neutral-400 dark:fill-neutral-400"
+              className={
+                lightText
+                  ? "fill-white"
+                  : "fill-neutral-400 dark:fill-neutral-400"
+              }
             >
               {pt.axisLabel}
             </text>
@@ -300,7 +316,11 @@ export function ScoreTrendChart({ scoreLog, animKey }) {
                 textAnchor="middle"
                 fontSize="8"
                 fontWeight="500"
-                className="fill-neutral-400/80 dark:fill-neutral-500"
+                className={
+                  lightText
+                    ? "fill-white/80"
+                    : "fill-neutral-400/80 dark:fill-neutral-500"
+                }
               >
                 {pt.subDate}
               </text>

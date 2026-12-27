@@ -25,7 +25,7 @@ export default function Header() {
             : "pointer-events-none -translate-y-4 scale-95 opacity-0"
         }`}
       >
-        <div className="flex items-center justify-between rounded-2xl border border-neutral-200/80 bg-white px-3 py-2.5 dark:border-neutral-700/80 dark:bg-neutral-900">
+        <div className="flex items-center justify-between rounded-2xl border border-white/25 bg-transparent px-3 py-2.5">
           <button
             type="button"
             onClick={() => requestNavigate("/", "Home")}
@@ -36,10 +36,10 @@ export default function Header() {
               alt="Logo"
               width={36}
               height={36}
-              className="md:size-9 shrink-0 object-contain border border-neutral-200 p-1 inset-shadow-[0_0_10px] inset-shadow-neutral-400 rounded-xl bg-black dark:border-neutral-800 dark:bg-neutral-100 dark:inset-shadow-neutral-900/60"
+              className="md:size-9 shrink-0 rounded-xl border border-neutral-800 bg-neutral-100 object-contain p-1 inset-shadow-[0_0_10px] inset-shadow-neutral-900/60"
             />
             <span
-              className={`${cookie.className} tracking-wide mt-1 text-2xl font-bold text-neutral-900 dark:text-white`}
+              className={`${cookie.className} tracking-wide mt-1 text-2xl font-bold text-white`}
             >
               Turf Tracker
             </span>
@@ -60,7 +60,7 @@ export default function Header() {
               type="button"
               onClick={() => setShowAddLocation(true)}
               aria-label="Add Location"
-              className="flex items-center active:scale-90 transition-transform duration-200 gap-1 md:gap-1.5 text-xs bg-neutral-800 text-neutral-100 inset-shadow-[0_0_5px] inset-shadow-neutral-200 font-medium border border-neutral-200 p-2 px-2.5 rounded-xl dark:border-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:inset-shadow-neutral-900/60"
+              className="flex items-center active:scale-90 transition-transform duration-200 gap-1 md:gap-1.5 text-xs bg-neutral-100 text-neutral-900 inset-shadow-[0_0_5px] inset-shadow-neutral-900/60 font-medium border border-neutral-800 p-2 px-2.5 rounded-xl"
             >
               <LuGoal className="md:size-4.5 size-3.5 mt-[-1.5px] shrink-0" />
               <span>Add</span>

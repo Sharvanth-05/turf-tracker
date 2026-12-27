@@ -170,6 +170,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
   let totalCatches = 0;
   let totalKeeperCatches = 0;
   let totalDucks = 0;
+  let highestPartnership = 0;
   let totalStumpings = 0;
   let notOuts = 0;
   let matchesCaptained = 0;
@@ -322,11 +323,46 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
       winningTeamMatches += 1;
     }
 
+    const didBat =
+      ballsFaced > 0 || ballsFacedAll > 0 || Boolean(dismissalType);
+    const inn1Deliveries =
+      match.innings1Deliveries ?? match.innings1Balls ?? [];
+    const inn2Deliveries =
+      match.innings2Deliveries ?? match.innings2Balls ?? [];
+    const checkDeliveries = (dels) => {
+      if (!dels.length) return;
+      let pRuns = 0;
+      let pBatters = new Set();
+      for (const b of dels) {
+        pRuns += Number(b.runs ?? 0);
+        if (b.batterId) pBatters.add(b.batterId);
+        if (b.nonStrikerId) pBatters.add(b.nonStrikerId);
+        if (b.isWicket) {
+          if (pBatters.has(playerId) && pRuns > highestPartnership) {
+            highestPartnership = pRuns;
+          }
+          pRuns = 0;
+          const outId = b.dismissedBatterId || b.batterId;
+          pBatters = new Set([...pBatters].filter((id) => id !== outId));
+        }
+      }
+      if (pBatters.has(playerId) && pRuns > highestPartnership) {
+        highestPartnership = pRuns;
+      }
+    };
+    if (filter === "hitting") checkDeliveries(inn1Deliveries);
+    else if (filter === "chasing") checkDeliveries(inn2Deliveries);
+    else {
+      checkDeliveries(inn1Deliveries);
+      checkDeliveries(inn2Deliveries);
+    }
+
     scoreLog.push({
       matchId: match.id,
       date: formatMatchDate(match.date),
       runs,
       ballsFaced,
+      didBat,
       wickets,
       notOut,
       dismissalType,
@@ -406,6 +442,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalCatches,
     totalKeeperCatches,
     totalDucks,
+    highestPartnership,
     totalStumpings,
     notOuts,
     economyRate,
