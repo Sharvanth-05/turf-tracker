@@ -60,6 +60,7 @@ import {
   getMatches,
   getMePlayerId,
   getPlayers,
+  getSessionHoursMap,
   setDefaultLocationId,
 } from "@/helpers/storage";
 
@@ -109,6 +110,7 @@ export default function Stats() {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [selectedLocationId, setSelectedLocationId] = useState("");
   const [defaultLocationId, setDefaultLocationIdState] = useState("");
+  const [sessionHoursMap, setSessionHoursMap] = useState({});
   const [mePlayerId, setMePlayerId] = useState("");
   const [expandedMatchId, setExpandedMatchId] = useState(null);
   const [matchToDelete, setMatchToDelete] = useState(null);
@@ -135,6 +137,7 @@ export default function Stats() {
     }
     const savedDefaultLocId = getDefaultLocationId();
     setDefaultLocationIdState(savedDefaultLocId);
+    setSessionHoursMap(getSessionHoursMap());
     const defaultLoc =
       (savedDefaultLocId &&
         loadedLocations.find((loc) => loc.id === savedDefaultLocId)) ||
@@ -157,8 +160,8 @@ export default function Stats() {
 
   const totals = useMemo(() => computeOverallTotals(matches), [matches]);
   const locationStats = useMemo(
-    () => computeLocationStats(locations, matches),
-    [locations, matches],
+    () => computeLocationStats(locations, matches, 2, sessionHoursMap),
+    [locations, matches, sessionHoursMap],
   );
   const locationOptions = useMemo(
     () =>
@@ -498,10 +501,14 @@ export default function Stats() {
                           </div>
                           <div className="flex flex-col items-center justify-center rounded-2xl inset-shadow-[0_0_10px] inset-shadow-neutral-50/75 border border-neutral-200 bg-black p-2.5 dark:border-neutral-800 dark:bg-neutral-100 dark:inset-shadow-neutral-900/50">
                             <p className="text-2xl font-black text-white dark:text-neutral-900">
-                              <AnimatedNumber
-                                value={playerStats.battingAverage}
-                                decimals={1}
-                              />
+                              {playerStats.hasBattingAverage ? (
+                                <AnimatedNumber
+                                  value={playerStats.battingAverage}
+                                  decimals={1}
+                                />
+                              ) : (
+                                "—"
+                              )}
                             </p>
                             <p className="text-[10px] -mt-1 font-bold uppercase text-neutral-400 dark:text-neutral-600">
                               Avg
@@ -522,6 +529,111 @@ export default function Stats() {
                           animKey={`${selectedPlayerId}-${inningsFilter}`}
                         />
                       </section>
+
+                      {/* 50's & 100's + Best Partnership (side by side) */}
+                      {(() => {
+                        const hp = playerStats.highestPartnershipDetail;
+                        const partnerId = hp?.batterIds?.find(
+                          (id) => id !== selectedPlayerId,
+                        );
+                        const partner = partnerId
+                          ? (playersById[partnerId] ?? null)
+                          : null;
+                        const selfRuns = Number(
+                          hp?.batterRuns?.[selectedPlayerId] ?? 0,
+                        );
+                        const selfBalls = Number(
+                          hp?.batterBalls?.[selectedPlayerId] ?? 0,
+                        );
+                        const partnerRuns = partnerId
+                          ? Number(hp?.batterRuns?.[partnerId] ?? 0)
+                          : 0;
+                        const partnerBalls = partnerId
+                          ? Number(hp?.batterBalls?.[partnerId] ?? 0)
+                          : 0;
+                        const hasValidPartnership = Boolean(hp && partner);
+                        return (
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div className="grid grid-cols-2 gap-2">
+                              <section className="flex flex-col justify-between rounded-3xl border border-amber-200/80 p-3 inset-shadow-[0_-28px_18px_-18px] inset-shadow-amber-100/80 dark:border-amber-700/40 dark:inset-shadow-amber-900/40">
+                                <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                                  <span>50&apos;s</span>
+                                </div>
+                                <p className="text-4xl font-black leading-none text-amber-900 dark:text-amber-300">
+                                  <AnimatedNumber
+                                    value={playerStats.totalFifties ?? 0}
+                                  />
+                                </p>
+                                <p className="mt-1 truncate text-[9px] font-medium text-amber-700/80 dark:text-amber-400/70">
+                                  50+ runs
+                                </p>
+                              </section>
+
+                              <section className="flex flex-col justify-between rounded-3xl border border-violet-200/80 p-3 inset-shadow-[0_-28px_18px_-18px] inset-shadow-violet-100/80 dark:border-violet-700/40 dark:inset-shadow-violet-900/40">
+                                <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-400">
+                                  <span>100&apos;s</span>
+                                </div>
+                                <p className="text-4xl font-black leading-none text-violet-900 dark:text-violet-300">
+                                  <AnimatedNumber
+                                    value={playerStats.totalHundreds ?? 0}
+                                  />
+                                </p>
+                                <p className="mt-1 truncate text-[9px] font-medium text-violet-700/80 dark:text-violet-400/70">
+                                  100+ runs
+                                </p>
+                              </section>
+                            </div>
+
+                            <section className="flex flex-col justify-between rounded-3xl border border-neutral-200 p-3 inset-shadow-[0_-28px_18px_-18px] inset-shadow-neutral-100 dark:border-neutral-700 dark:inset-shadow-neutral-900/40">
+                              <div className="flex items-center justify-between gap-1">
+                                <p className="truncate text-[9px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                                  Best Partnership
+                                </p>
+                                {hasValidPartnership && hp.extras > 0 && (
+                                  <span className="shrink-0 text-[9px] font-semibold text-neutral-400">
+                                    +{hp.extras} ext
+                                  </span>
+                                )}
+                              </div>
+
+                              {hasValidPartnership ? (
+                                <>
+                                  <p className="mt-1 text-2xl font-black leading-none text-neutral-900 dark:text-white">
+                                    <AnimatedNumber value={hp.runs} />
+                                    <span className="ml-0.5 text-xs font-semibold text-neutral-400">
+                                      ({hp.balls})
+                                    </span>
+                                  </p>
+                                  <div className="mt-2 flex items-center justify-between gap-1.5">
+                                    <div className="flex min-w-0 items-center gap-1">
+                                      <PlayerAvatar
+                                        player={selectedPlayer}
+                                        size="size-6"
+                                      />
+                                      <span className="truncate text-[10px] font-bold text-neutral-800 dark:text-neutral-200">
+                                        {selfRuns}({selfBalls})
+                                      </span>
+                                    </div>
+                                    <div className="flex min-w-0 items-center gap-1">
+                                      <span className="truncate text-[10px] font-bold text-neutral-800 dark:text-neutral-200">
+                                        {partnerRuns}({partnerBalls})
+                                      </span>
+                                      <PlayerAvatar
+                                        player={partner}
+                                        size="size-6"
+                                      />
+                                    </div>
+                                  </div>
+                                </>
+                              ) : (
+                                <p className="mt-2 text-2xl font-black leading-none text-neutral-400">
+                                  —
+                                </p>
+                              )}
+                            </section>
+                          </div>
+                        );
+                      })()}
 
                       {/* Balls Faced + Won With Team (side by side) */}
                       <div
@@ -566,38 +678,38 @@ export default function Stats() {
 
                       {/* 4-Column Row: 6's (emerald), 4's (fuchsia), Dots (neutral-300), 1's (cyan) */}
                       <div className="grid grid-cols-4 gap-2">
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-emerald-100/75 px-2 py-4 text-center dark:border-emerald-800/40 dark:text-emerald-500 text-emerald-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-emerald-800/40 inset-shadow-emerald-100/80">
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-emerald-100/75 px-2 py-4 text-center text-emerald-900 inset-shadow-[0_-28px_25px_-25px] inset-shadow-emerald-100/80 dark:border-emerald-800/40 dark:text-emerald-500 dark:inset-shadow-emerald-800/40">
                           <p className="text-3xl font-black leading-none">
                             <AnimatedNumber value={playerStats.totalSixes} />
                           </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-emerald-300/50 text-emerald-500">
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500 dark:text-emerald-300/50">
                             6&apos;s
                           </p>
                         </section>
 
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border dark:border-fuchsia-400/25 border-fuchsia-100/50 px-2 py-4 text-center dark:text-fuchsia-400 text-fuchsia-900 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-fuchsia-300/50 inset-shadow-fuchsia-100/80">
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-fuchsia-100/50 px-2 py-4 text-center text-fuchsia-900 inset-shadow-[0_-28px_25px_-25px] inset-shadow-fuchsia-100/80 dark:border-fuchsia-400/25 dark:text-fuchsia-400 dark:inset-shadow-fuchsia-300/50">
                           <p className="text-3xl font-black leading-none">
                             <AnimatedNumber value={playerStats.totalFours} />
                           </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-fuchsia-300/50 text-fuchsia-400">
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-fuchsia-400 dark:text-fuchsia-300/50">
                             4&apos;s
                           </p>
                         </section>
 
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-neutral-100 px-2 py-4 text-center dark:text-white dark:border-neutral-700 text-neutral-700 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-neutral-500 inset-shadow-neutral-200">
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-neutral-100 px-2 py-4 text-center text-neutral-700 inset-shadow-[0_-28px_25px_-25px] inset-shadow-neutral-200 dark:border-neutral-700 dark:text-white dark:inset-shadow-neutral-500">
                           <p className="text-3xl font-black leading-none">
                             <AnimatedNumber value={playerStats.totalDots} />
                           </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-700">
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-400">
                             Dots
                           </p>
                         </section>
 
-                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border dark:border-cyan-200/30 border-cyan-100/75 px-2 py-4 text-center text-cyan-900 dark:text-cyan-400 inset-shadow-[0_-28px_25px_-25px] dark:inset-shadow-cyan-300/30 inset-shadow-cyan-100/80">
+                        <section className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-cyan-100/75 px-2 py-4 text-center text-cyan-900 inset-shadow-[0_-28px_25px_-25px] inset-shadow-cyan-100/80 dark:border-cyan-200/30 dark:text-cyan-400 dark:inset-shadow-cyan-300/30">
                           <p className="text-3xl font-black leading-none">
                             <AnimatedNumber value={playerStats.totalSingles} />
                           </p>
-                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider dark:text-cyan-300/50 text-cyan-500">
+                          <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-cyan-500 dark:text-cyan-300/50">
                             1&apos;s
                           </p>
                         </section>

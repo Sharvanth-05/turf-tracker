@@ -21,8 +21,9 @@ export default function NewBowlerModal({
   const hasOtherOptions = availableBowlers.some(
     (player) => !blockedIds.includes(player.id),
   );
-  // Don't block bowlers when only 2 (or fewer) players are available on the team
-  const shouldBlockPrev = availableBowlers.length > 2 && hasOtherOptions;
+  // Always block previous-over bowler(s) whenever another bowler is available.
+  // Only unblock when ALL bowlers on the team bowled in the last over (e.g., 2-player Baby Over).
+  const shouldBlockPrev = hasOtherOptions;
   return (
     <div
       role="dialog"

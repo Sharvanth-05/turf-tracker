@@ -500,24 +500,26 @@ export default function MatchDetailPage() {
             <ul className="flex flex-col gap-1.5">
               {activeInn.fallOfWickets.map((fow) => {
                 const outBatter = playersById[fow.batterId] ?? null;
-                const attributed =
-                  fow.dismissalType === "CAUGHT" ||
-                  fow.dismissalType === "STUMPED"
-                    ? fow.fielderId
-                      ? (playersById[fow.fielderId] ?? null)
-                      : null
-                    : fow.dismissalType === "BOWLED"
-                      ? fow.bowlerId
-                        ? (playersById[fow.bowlerId] ?? null)
-                        : null
-                      : null;
+                const bowler = fow.bowlerId
+                  ? (playersById[fow.bowlerId] ?? null)
+                  : null;
+                const fielder =
+                  (fow.dismissalType === "CAUGHT" ||
+                    fow.dismissalType === "STUMPED") &&
+                  fow.fielderId
+                    ? (playersById[fow.fielderId] ?? null)
+                    : null;
                 const howText = `${fow.isWide ? "WD + " : ""}${DISMISSAL_LABELS[fow.dismissalType] ?? "Out"}`;
+                const showSeparateBowler =
+                  bowler &&
+                  (fow.dismissalType === "CAUGHT" ||
+                    fow.dismissalType === "STUMPED");
                 return (
                   <li
                     key={`${fow.wicketNumber}-${fow.batterId}`}
                     className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3 py-2 text-xs dark:border-neutral-700"
                   >
-                    <div className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex min-w-0 flex-col gap-1">
                       <span className="flex min-w-0 items-center gap-2 font-semibold text-neutral-800 dark:text-neutral-200">
                         <strong className="shrink-0 text-rose-600 dark:text-rose-400">
                           {fow.score}/{fow.wicketNumber}
@@ -531,12 +533,33 @@ export default function MatchDetailPage() {
                       </span>
                       <span className="flex flex-wrap items-center gap-1 pl-8 text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
                         <span>{howText}</span>
-                        {attributed && (
+                        {fielder && (
                           <>
                             <span>by</span>
-                            <PlayerAvatar player={attributed} size="size-4" />
+                            <PlayerAvatar player={fielder} size="size-4" />
                             <span className="truncate font-semibold text-neutral-700 dark:text-neutral-300">
-                              {attributed.name}
+                              {fielder.name}
+                            </span>
+                          </>
+                        )}
+                        {fow.dismissalType === "BOWLED" && bowler && (
+                          <>
+                            <span>by</span>
+                            <PlayerAvatar player={bowler} size="size-4" />
+                            <span className="truncate font-semibold text-neutral-700 dark:text-neutral-300">
+                              {bowler.name}
+                            </span>
+                          </>
+                        )}
+                        {showSeparateBowler && (
+                          <>
+                            <span className="mx-0.5 text-neutral-300 dark:text-neutral-600">
+                              ·
+                            </span>
+                            <span>b</span>
+                            <PlayerAvatar player={bowler} size="size-4" />
+                            <span className="truncate font-semibold text-neutral-700 dark:text-neutral-300">
+                              {bowler.name}
                             </span>
                           </>
                         )}

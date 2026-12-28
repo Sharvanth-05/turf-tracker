@@ -131,6 +131,7 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
   let matchesPlayed = 0;
   let matchesBatted = 0;
   let matchesBowled = 0;
+  let matchesNeither = 0;
   let totalRuns = 0;
   let totalBallsFaced = 0;
   let totalBallsFacedAll = 0;
@@ -140,6 +141,8 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
   let totalTwos = 0;
   let totalSingles = 0;
   let totalDots = 0;
+  let totalFifties = 0;
+  let totalHundreds = 0;
   let totalNoBallsFaced = 0;
   let totalWidesFaced = 0;
   let totalDeadBallsFaced = 0;
@@ -261,14 +264,21 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     const notOut = Boolean(perf?.notOut);
     const dismissalType = perf?.dismissalType ?? null;
 
-    if (ballsFaced > 0 || ballsFacedAll > 0 || Boolean(dismissalType)) {
+    const didBatThisMatch =
+      ballsFaced > 0 || ballsFacedAll > 0 || Boolean(dismissalType);
+    const didBowlThisMatch =
+      legalBallsBowled > 0 || ballsBowledAll > 0 || oversBowled > 0;
+    if (didBatThisMatch) {
       matchesBatted += 1;
     }
     if (dismissalType && runs === 0) {
       totalDucks += 1;
     }
-    if (legalBallsBowled > 0 || ballsBowledAll > 0 || oversBowled > 0) {
+    if (didBowlThisMatch) {
       matchesBowled += 1;
+    }
+    if (!didBatThisMatch && !didBowlThisMatch) {
+      matchesNeither += 1;
     }
 
     if (dismissalType && dismissalType in dismissalCounts) {
@@ -292,6 +302,8 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalWidesFaced += widesFaced;
     totalDeadBallsFaced += deadBallsFaced;
     if (runs > highScore) highScore = runs;
+    if (runs >= 100) totalHundreds += 1;
+    else if (runs >= 50) totalFifties += 1;
     totalWickets += wickets;
     totalBallsBowled += ballsBowledAll;
     totalLegalBallsBowled += legalBallsBowled;
@@ -332,59 +344,36 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
       match.innings2Deliveries ?? match.innings2Balls ?? [];
     const checkDeliveries = (dels) => {
       if (!dels.length) return;
-      let pRuns = 0;
-      let pBalls = 0;
-      let pBatters = [];
-      let pBatterRuns = {};
-      const recordIfBest = () => {
-        if (pBatters.includes(playerId) && pRuns > highestPartnership) {
-          highestPartnership = pRuns;
+      const { partnerships } = computeInnings(
+        dels,
+        null,
+        Infinity,
+        match.runRules,
+      );
+      for (const p of partnerships) {
+        if (!p.batterIds || p.batterIds.length !== 2) continue;
+        if (!p.batterIds.includes(playerId)) continue;
+        if (
+          p.runs > highestPartnership ||
+          (p.runs === highestPartnership &&
+            highestPartnershipDetail &&
+            p.balls < highestPartnershipDetail.balls)
+        ) {
+          const sumBatterRuns = p.batterIds.reduce(
+            (sum, id) => sum + Number(p.batterRuns?.[id] ?? 0),
+            0,
+          );
+          highestPartnership = p.runs;
           highestPartnershipDetail = {
-            runs: pRuns,
-            balls: pBalls,
-            batterIds: [...pBatters],
-            batterRuns: { ...pBatterRuns },
+            runs: p.runs,
+            balls: p.balls,
+            extras: Math.max(0, p.runs - sumBatterRuns),
+            batterIds: [...p.batterIds],
+            batterRuns: { ...p.batterRuns },
+            batterBalls: { ...p.batterBalls },
           };
         }
-      };
-      for (const b of dels) {
-        const incomingPair = [b.batterId, b.nonStrikerId].filter(Boolean);
-        const activeSet = new Set(pBatters);
-        const pairChanged =
-          incomingPair.length > 0 &&
-          pBatters.length > 0 &&
-          (pRuns > 0 || pBalls > 0) &&
-          (incomingPair.length !== pBatters.length ||
-            incomingPair.some((id) => !activeSet.has(id)));
-        if (pairChanged) {
-          recordIfBest();
-          pRuns = 0;
-          pBalls = 0;
-          pBatters = [...incomingPair].slice(0, 2);
-          pBatterRuns = {};
-        } else {
-          for (const id of incomingPair) {
-            if (!pBatters.includes(id) && pBatters.length < 2) {
-              pBatters.push(id);
-            }
-          }
-        }
-        pRuns += Number(b.runs ?? 0);
-        if (b.isLegal) pBalls += 1;
-        if (b.batterId) {
-          pBatterRuns[b.batterId] =
-            (pBatterRuns[b.batterId] ?? 0) + Number(b.runs ?? 0);
-        }
-        if (b.isWicket) {
-          recordIfBest();
-          const outId = b.dismissedBatterId || b.batterId;
-          pRuns = 0;
-          pBalls = 0;
-          pBatters = pBatters.filter((id) => id !== outId);
-          pBatterRuns = {};
-        }
       }
-      recordIfBest();
     };
     if (filter === "hitting") checkDeliveries(inn1Deliveries);
     else if (filter === "chasing") checkDeliveries(inn2Deliveries);
@@ -419,7 +408,18 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     }
   }
 
-  const battingAverage = matchesPlayed > 0 ? totalRuns / matchesPlayed : 0;
+  const totalDismissals =
+    dismissalCounts.CAUGHT +
+    dismissalCounts.STUMPED +
+    dismissalCounts.BOWLED +
+    dismissalCounts.RUN_OUT +
+    dismissalCounts.SELF_OUT;
+  const hasBattingAverage = totalDismissals > 0;
+  const battingAverage = hasBattingAverage ? totalRuns / totalDismissals : 0;
+  const hasBowlingAverage = totalWickets > 0;
+  const bowlingAverage = hasBowlingAverage
+    ? totalRunsConceded / totalWickets
+    : 0;
   const strikeRate =
     totalBallsFaced > 0 ? (totalRuns / totalBallsFaced) * 100 : 0;
   const economyRate =
@@ -437,6 +437,9 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     matchesPlayed,
     matchesBatted,
     matchesBowled,
+    matchesNotBatted: Math.max(0, matchesPlayed - matchesBatted),
+    matchesNotBowled: Math.max(0, matchesPlayed - matchesBowled),
+    matchesNeither,
     totalRuns,
     totalBallsFaced,
     totalBallsFacedAll,
@@ -446,10 +449,16 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     totalTwos,
     totalSingles,
     totalDots,
+    totalFifties,
+    totalHundreds,
     totalNoBallsFaced,
     totalWidesFaced,
     totalDeadBallsFaced,
     battingAverage,
+    hasBattingAverage,
+    totalDismissals,
+    bowlingAverage,
+    hasBowlingAverage,
     strikeRate,
     highScore,
     totalWickets,
@@ -491,6 +500,59 @@ export function computePlayerStats(playerId, matches, filter = "overall") {
     dismissalCounts,
     scoreLog,
   };
+}
+
+export function computeHighestPartnershipsByPair(matches) {
+  const bestByPair = new Map();
+
+  for (const match of matches) {
+    const inn1Deliveries =
+      match.innings1Deliveries ?? match.innings1Balls ?? [];
+    const inn2Deliveries =
+      match.innings2Deliveries ?? match.innings2Balls ?? [];
+
+    const scanDeliveries = (dels) => {
+      if (!dels.length) return;
+      const { partnerships } = computeInnings(
+        dels,
+        null,
+        Infinity,
+        match.runRules,
+      );
+      for (const p of partnerships) {
+        if (!p.batterIds || p.batterIds.length !== 2) continue;
+        if (p.runs === 0 && p.balls === 0) continue;
+        const canonical = [...p.batterIds].sort().join("__");
+        const existing = bestByPair.get(canonical);
+        if (
+          !existing ||
+          p.runs > existing.runs ||
+          (p.runs === existing.runs && p.balls < existing.balls)
+        ) {
+          const sumBatterRuns = p.batterIds.reduce(
+            (sum, id) => sum + Number(p.batterRuns?.[id] ?? 0),
+            0,
+          );
+          bestByPair.set(canonical, {
+            key: canonical,
+            runs: p.runs,
+            balls: p.balls,
+            extras: Math.max(0, p.runs - sumBatterRuns),
+            batterIds: [...p.batterIds],
+            batterRuns: { ...p.batterRuns },
+            batterBalls: { ...p.batterBalls },
+            matchId: match.id,
+            date: match.date,
+          });
+        }
+      }
+    };
+
+    scanDeliveries(inn1Deliveries);
+    scanDeliveries(inn2Deliveries);
+  }
+
+  return Array.from(bestByPair.values());
 }
 
 export function computeRoleRank(player, players, matches) {
@@ -554,7 +616,12 @@ export function computeOverallTotals(matches) {
   };
 }
 
-export function computeLocationStats(locations, matches, defaultHours = 2) {
+export function computeLocationStats(
+  locations,
+  matches,
+  defaultHours = 2,
+  sessionHoursMap = {},
+) {
   const map = new Map();
   for (const loc of locations) {
     map.set(loc.id, {
@@ -622,8 +689,10 @@ export function computeLocationStats(locations, matches, defaultHours = 2) {
     const dayRate = Number(entry.location.rateBefore6PM ?? 0);
     const nightRate = Number(entry.location.rateAfter6PM ?? 0);
     const cutoff = 18 * 60;
-    for (const startMinutes of entry._sessions.values()) {
-      const endMinutes = startMinutes + Math.round(defaultHours * 60);
+    for (const [dateKey, startMinutes] of entry._sessions.entries()) {
+      const sessionKey = `${dateKey}__${entry.location.id}`;
+      const hours = Number(sessionHoursMap?.[sessionKey] ?? defaultHours) || 2;
+      const endMinutes = startMinutes + Math.round(hours * 60);
       const beforeMin = Math.max(
         0,
         Math.min(endMinutes, cutoff) - startMinutes,

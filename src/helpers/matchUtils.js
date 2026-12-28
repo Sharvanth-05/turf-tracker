@@ -292,7 +292,7 @@ export function computeInnings(
         wicketNumber: wickets,
         score: runs,
         overLabel: ball.isLegal
-          ? formatOvers(legalBalls + 1)
+          ? `${overNumAtWkt}.${ballNumAtWkt}`
           : `${overNumAtWkt}.${ballNumAtWkt}${isWide ? " wd" : ""}`,
         batterId: outId,
         dismissalType,

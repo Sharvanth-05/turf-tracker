@@ -28,6 +28,7 @@ import HoldDeleteModal, {
 import { cookie } from "@/helpers/fonts";
 import {
   computeInnings,
+  formatOvers,
   getBowlerOverMap,
   getCurrentOverBalls,
   getPreviousOverBowlerIds,
@@ -44,6 +45,106 @@ import {
   getPlayers,
   saveLastTeams,
 } from "@/helpers/storage";
+
+const HOLD_DECLARE_MS = 5000;
+
+function HoldDeclareButton({
+  label,
+  teamName,
+  captain,
+  variant = "give",
+  onComplete,
+}) {
+  const [progress, setProgress] = useState(0);
+  const [holding, setHolding] = useState(false);
+  const rafRef = useRef(null);
+  const startRef = useRef(0);
+  const completedRef = useRef(false);
+
+  const cancelHold = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setHolding(false);
+    setProgress(0);
+    completedRef.current = false;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const startHold = (e) => {
+    e.preventDefault();
+    if (holding) return;
+    vibrate(10);
+    setHolding(true);
+    completedRef.current = false;
+    startRef.current = performance.now();
+
+    const tick = (now) => {
+      const elapsed = now - startRef.current;
+      const pct = Math.min(1, elapsed / HOLD_DECLARE_MS);
+      setProgress(pct);
+      if (pct >= 1) {
+        if (!completedRef.current) {
+          completedRef.current = true;
+          vibrate([25, 20, 40]);
+          setHolding(false);
+          setProgress(0);
+          onComplete();
+        }
+        return;
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  };
+
+  const remainingSec = Math.max(
+    1,
+    Math.ceil(((1 - progress) * HOLD_DECLARE_MS) / 1000),
+  );
+  const isGive = variant === "give";
+
+  return (
+    <button
+      type="button"
+      onPointerDown={startHold}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`relative flex select-none flex-col items-center justify-center overflow-hidden rounded-xl border px-2 py-2.5 text-center transition-transform active:scale-[0.98] ${
+        isGive
+          ? "border-red-200 bg-red-50 text-red-700 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300"
+          : "border-lime-300 bg-lime-400/90 text-lime-950 dark:border-lime-600 dark:bg-lime-400 dark:text-lime-950"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 left-0 transition-none ${
+          isGive
+            ? "bg-red-500/25 dark:bg-red-400/30"
+            : "bg-lime-700/25 dark:bg-lime-900/25"
+        }`}
+        style={{ width: `${progress * 100}%` }}
+      />
+      <span className="relative z-10 text-xs font-black">{label}</span>
+      <span className="relative z-10 mt-1 flex max-w-full items-center gap-1.5">
+        {captain && <PlayerAvatar player={captain} size="size-5" />}
+        <span className="truncate text-[10px] font-bold">{teamName}</span>
+      </span>
+      <span className="relative z-10 mt-1 text-[9px] font-semibold uppercase tracking-wide opacity-75">
+        {holding ? `Hold ${remainingSec}s…` : "Hold 5s"}
+      </span>
+    </button>
+  );
+}
 
 export default function Match() {
   const {
@@ -107,6 +208,8 @@ export default function Match() {
   const [matchStartedAt, setMatchStartedAt] = useState(null);
   const [savedMatchId, setSavedMatchId] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showDeclareModal, setShowDeclareModal] = useState(false);
+  const [declaredWinnerSide, setDeclaredWinnerSide] = useState(null);
 
   useEffect(() => {
     const loadedPlayers = getPlayers();
@@ -144,6 +247,7 @@ export default function Match() {
       setPhase("scoring");
       setIsMatchLive(true);
     } else {
+      setTimeSlot(new Date().getHours() >= 18 ? "AFTER_6PM" : "BEFORE_6PM");
       const savedDefaultLocId = getDefaultLocationId();
       const defaultLoc =
         (savedDefaultLocId &&
@@ -335,7 +439,7 @@ export default function Match() {
   // Initialize / repair batters & bowler when switching innings or rosters
   useEffect(() => {
     if (phase !== "scoring") return;
-    if (newBatterPrompt) return;
+    if (newBatterPrompt || duckAnim || overUpAnim) return;
 
     const notOutIds = battingRosterIds.filter(
       (id) => !activeInnings.outPlayerIds.includes(id),
@@ -371,6 +475,8 @@ export default function Match() {
   }, [
     phase,
     newBatterPrompt,
+    duckAnim,
+    overUpAnim,
     battingRosterIds,
     bowlingRosterIds,
     activeInnings.outPlayerIds,
@@ -446,6 +552,14 @@ export default function Match() {
     const secondTeamName =
       secondInningsSide === "SIDE_A" ? sideAName : sideBName;
 
+    if (declaredWinnerSide === "SIDE_A" || declaredWinnerSide === "SIDE_B") {
+      return {
+        side: declaredWinnerSide,
+        name: declaredWinnerSide === "SIDE_A" ? sideAName : sideBName,
+        margin: "by declaration",
+      };
+    }
+
     if (innings1.runs > innings2.runs) {
       const diff = innings1.runs - innings2.runs;
       return {
@@ -478,6 +592,7 @@ export default function Match() {
     innings1,
     innings2,
     secondInningsMaxWickets,
+    declaredWinnerSide,
   ]);
 
   function triggerBallAnimation(label, kind) {
@@ -545,7 +660,6 @@ export default function Match() {
       (loc) => loc.id === previousMatch.locationId,
     );
     if (validLoc) setLocationId(validLoc.id);
-    if (previousMatch.timeSlot) setTimeSlot(previousMatch.timeSlot);
     if (previousMatch.totalOvers) setTotalOvers(previousMatch.totalOvers);
 
     const prevJoker =
@@ -837,15 +951,69 @@ export default function Match() {
   }
 
   function handleDeclare() {
-    vibrate(30);
+    vibrate(15);
     setPendingExtraType(null);
     setExtraRunOut(false);
     setNewBatterPrompt(null);
     setRunOutPrompt(null);
+    setShowDeclareModal(true);
+  }
+
+  function handleConfirmDeclareInnings() {
+    vibrate(30);
+    setShowDeclareModal(false);
+    advanceToSecondInnings();
+  }
+
+  function handleConfirmDeclareMatch({
+    winnerSide = null,
+    endAsTie = false,
+  } = {}) {
+    vibrate(30);
+    setShowDeclareModal(false);
+    if (winnerSide === "SIDE_A" || winnerSide === "SIDE_B") {
+      setDeclaredWinnerSide(winnerSide);
+      autoSaveCompletedMatch(innings1Balls, innings2Balls, winnerSide);
+      setPhase("summary");
+      triggerTransitionAnimation("match", "Match Up!", "Declared!");
+      return;
+    }
+    if (endAsTie) {
+      setDeclaredWinnerSide(null);
+      autoSaveCompletedMatch(innings1Balls, innings2Balls);
+      setPhase("summary");
+      triggerTransitionAnimation("match", "Match Up!", "Match Tied");
+      return;
+    }
+    setDeclaredWinnerSide(null);
+    advanceAfterSecondInnings(innings2.runs, innings1.runs);
+  }
+
+  function handleEditOverBowler(targetOverNumber, newBowlerId) {
+    if (!newBowlerId) return;
+    vibrate(15);
+    const updateBalls = (balls) => {
+      let legalSeen = 0;
+      return balls.map((ball) => {
+        const overNum = Math.floor(legalSeen / 6) + 1;
+        if (ball.isLegal) legalSeen += 1;
+        if (overNum === targetOverNumber) {
+          return { ...ball, bowlerId: newBowlerId };
+        }
+        return ball;
+      });
+    };
+
     if (currentInnings === 1) {
-      advanceToSecondInnings();
+      const next = updateBalls(innings1Balls);
+      setInnings1Balls(next);
+      const prevIds = getPreviousOverBowlerIds(next);
+      setPreviousBowlerId(prevIds[prevIds.length - 1] ?? "");
     } else {
-      advanceAfterSecondInnings(innings2.runs, innings1.runs);
+      const next = updateBalls(innings2Balls);
+      setInnings2Balls(next);
+      const prevIds = getPreviousOverBowlerIds(next);
+      setPreviousBowlerId(prevIds[prevIds.length - 1] ?? "");
     }
   }
 
@@ -1250,7 +1418,7 @@ export default function Match() {
       if (lastBall?.batterId) {
         // Restore exact striker & non-striker who faced the previous ball
         setStrikerId(lastBall.batterId);
-        if (lastBall.nonStrikerId !== undefined) {
+        if (lastBall.nonStrikerId) {
           setNonStrikerId(lastBall.nonStrikerId);
         }
       }
@@ -1275,6 +1443,7 @@ export default function Match() {
   function buildMatchPayload(
     balls1Override = innings1Balls,
     balls2Override = innings2Balls,
+    winnerSideOverride = null,
   ) {
     const finalInn1 = computeInnings(
       balls1Override,
@@ -1291,11 +1460,13 @@ export default function Match() {
     const sideAInnings = firstInningsSide === "SIDE_A" ? finalInn1 : finalInn2;
     const sideBInnings = firstInningsSide === "SIDE_B" ? finalInn1 : finalInn2;
     const resolvedWinnerSide =
-      sideAInnings.runs > sideBInnings.runs
-        ? "SIDE_A"
-        : sideBInnings.runs > sideAInnings.runs
-          ? "SIDE_B"
-          : "TIE";
+      winnerSideOverride === "SIDE_A" || winnerSideOverride === "SIDE_B"
+        ? winnerSideOverride
+        : sideAInnings.runs > sideBInnings.runs
+          ? "SIDE_A"
+          : sideBInnings.runs > sideAInnings.runs
+            ? "SIDE_B"
+            : "TIE";
     const endedAtIso = new Date().toISOString();
     const startedAtIso = matchStartedAt ?? endedAtIso;
     const durationMinutes = Math.max(
@@ -1388,9 +1559,14 @@ export default function Match() {
   function autoSaveCompletedMatch(
     balls1Override = innings1Balls,
     balls2Override = innings2Balls,
+    winnerSideOverride = null,
   ) {
     if (savedMatchId) return;
-    const payload = buildMatchPayload(balls1Override, balls2Override);
+    const payload = buildMatchPayload(
+      balls1Override,
+      balls2Override,
+      winnerSideOverride,
+    );
     const updated = addMatch(payload);
     setSavedMatchId(updated[0]?.id ?? null);
     saveLastTeams(payload);
@@ -1420,6 +1596,8 @@ export default function Match() {
     setInnings1Balls([]);
     setInnings2Balls([]);
     setCurrentInnings(1);
+    setDeclaredWinnerSide(null);
+    setTimeSlot(new Date().getHours() >= 18 ? "AFTER_6PM" : "BEFORE_6PM");
     setPhase("setup");
   }
 
@@ -1430,6 +1608,8 @@ export default function Match() {
     setInnings1Balls([]);
     setInnings2Balls([]);
     setCurrentInnings(1);
+    setDeclaredWinnerSide(null);
+    setTimeSlot(new Date().getHours() >= 18 ? "AFTER_6PM" : "BEFORE_6PM");
     setPhase("setup");
   }
 
@@ -1596,6 +1776,8 @@ export default function Match() {
           onUndo={handleUndo}
           superOverCount={superOverCount}
           onDeclare={handleDeclare}
+          onEditOverBowler={handleEditOverBowler}
+          onChangeTotalOvers={setTotalOvers}
           playersById={playersById}
           jokerId={jokerId}
         />
@@ -1708,6 +1890,144 @@ export default function Match() {
             onSelect={handleSelectNewBowler}
           />
         )}
+
+      {showDeclareModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            currentInnings === 1 ? "Declare 1st Innings" : "Declare Match"
+          }
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div className="animate-modal-pop w-full max-w-sm rounded-3xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
+            {currentInnings === 1 ? (
+              <>
+                <h3 className="text-base font-black text-neutral-900 dark:text-white">
+                  Declare 1st Innings?
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  Close the 1st innings at{" "}
+                  <strong className="text-neutral-900 dark:text-white">
+                    {innings1.runs}/{innings1.wickets} (
+                    {formatOvers(innings1.legalBalls)})
+                  </strong>
+                  . The 2nd innings will begin with a target of{" "}
+                  <strong className="text-neutral-900 dark:text-white">
+                    {innings1.runs + 1}
+                  </strong>
+                  .
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      vibrate(9);
+                      setShowDeclareModal(false);
+                    }}
+                    className="rounded-xl border border-neutral-200 bg-white py-2.5 text-xs font-bold text-neutral-800 active:scale-95 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDeclareInnings}
+                    className="rounded-xl border border-purple-600 bg-purple-600 py-2.5 text-xs font-bold text-white active:scale-95"
+                  >
+                    Declare Innings
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-base font-black text-neutral-900 dark:text-white">
+                  Declare Match?
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  Current score:{" "}
+                  <strong className="text-neutral-900 dark:text-white">
+                    {innings1.runs}/{innings1.wickets}
+                  </strong>{" "}
+                  vs{" "}
+                  <strong className="text-neutral-900 dark:text-white">
+                    {innings2.runs}/{innings2.wickets}
+                  </strong>
+                  . Choose who gets the win, or{" "}
+                  {innings2.runs === innings1.runs
+                    ? "start a Super Over / end as a tie."
+                    : "end the match now."}
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <HoldDeclareButton
+                      label="Give Win"
+                      variant="give"
+                      teamName={
+                        firstInningsSide === "SIDE_A" ? sideAName : sideBName
+                      }
+                      captain={
+                        firstInningsSide === "SIDE_A" ? captainA : captainB
+                      }
+                      onComplete={() =>
+                        handleConfirmDeclareMatch({
+                          winnerSide: firstInningsSide,
+                        })
+                      }
+                    />
+                    <HoldDeclareButton
+                      label="Take Win"
+                      variant="take"
+                      teamName={
+                        secondInningsSide === "SIDE_A" ? sideAName : sideBName
+                      }
+                      captain={
+                        secondInningsSide === "SIDE_A" ? captainA : captainB
+                      }
+                      onComplete={() =>
+                        handleConfirmDeclareMatch({
+                          winnerSide: secondInningsSide,
+                        })
+                      }
+                    />
+                  </div>
+
+                  {innings2.runs === innings1.runs && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleConfirmDeclareMatch({ endAsTie: true })
+                        }
+                        className="rounded-xl border border-neutral-900 bg-neutral-900 py-2 text-xs font-bold text-white active:scale-95 dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+                      >
+                        End as Tie
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmDeclareMatch()}
+                        className="rounded-xl border border-purple-600 bg-purple-600 py-2 text-xs font-bold text-white active:scale-95"
+                      >
+                        Start Super Over
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      vibrate(9);
+                      setShowDeclareModal(false);
+                    }}
+                    className="rounded-xl border border-neutral-200 bg-white py-2 text-xs font-semibold text-neutral-600 active:scale-95 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {showDeleteModal && (
         <HoldDeleteModal

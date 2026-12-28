@@ -481,32 +481,38 @@ export default function Players() {
                   key={player.id}
                   className="flex items-center gap-2 rounded-xl border border-neutral-200 px-2 py-1.5 dark:border-neutral-700"
                 >
-                  <div
-                    style={{ backgroundColor: playerBgColor }}
-                    className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 text-white dark:border-neutral-700"
+                  <Link
+                    href={`/stats?player=${player.id}`}
+                    onClick={() => vibrate(9)}
+                    className="flex min-w-0 flex-1 items-center gap-2 active:scale-[0.98]"
                   >
-                    <AvatarGraphic avatar={avatar} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p
-                      title={player.name}
-                      className="truncate text-xs font-bold leading-tight text-neutral-900 dark:text-neutral-200"
+                    <div
+                      style={{ backgroundColor: playerBgColor }}
+                      className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 text-white dark:border-neutral-700"
                     >
-                      {player.name}
-                    </p>
-                    <div className="mt-0.5 flex items-center gap-1">
-                      <RoleIcon
-                        roleTag={player.roleTag}
-                        className="size-3 shrink-0 text-neutral-600 dark:text-neutral-400"
-                      />
-                      {mePlayerId === player.id && (
-                        <span className="shrink-0 rounded-full bg-lime-400 px-1 py-px text-[8px] font-black uppercase text-lime-950">
-                          Me
-                        </span>
-                      )}
+                      <AvatarGraphic avatar={avatar} />
                     </div>
-                  </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p
+                        title={player.name}
+                        className="truncate text-xs font-bold leading-tight text-neutral-900 dark:text-neutral-200"
+                      >
+                        {player.name}
+                      </p>
+                      <div className="mt-0.5 flex items-center gap-1">
+                        <RoleIcon
+                          roleTag={player.roleTag}
+                          className="size-3 shrink-0 text-neutral-600 dark:text-neutral-400"
+                        />
+                        {mePlayerId === player.id && (
+                          <span className="shrink-0 rounded-full bg-lime-400 px-1 py-px text-[8px] font-black uppercase text-lime-950">
+                            Me
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
 
                   <div className="flex shrink-0 items-center gap-1">
                     {!mePlayerId && (

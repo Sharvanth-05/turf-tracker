@@ -166,7 +166,7 @@ export function ScoreTrendChart({ scoreLog, animKey, lightText = false }) {
     );
   }
 
-  const recent = scoreLog.slice(-8);
+  const recent = scoreLog;
   const maxRuns = Math.max(1, ...recent.map((s) => s.runs));
 
   // When playing 3-4 matches on the same day, label them M1, M2, M3...
@@ -187,9 +187,13 @@ export function ScoreTrendChart({ scoreLog, animKey, lightText = false }) {
   });
 
   const hasSubDates = labeledRecent.some((entry) => Boolean(entry.subDate));
-  const width = 320;
+  const minStep = 46;
+  const padX = 24;
+  const width = Math.max(
+    320,
+    padX * 2 + Math.max(0, labeledRecent.length - 1) * minStep,
+  );
   const height = hasSubDates ? 144 : 132;
-  const padX = 22;
   const padTop = 26;
   const padBottom = hasSubDates ? 36 : 26;
   const innerW = width - padX * 2;
@@ -214,121 +218,124 @@ export function ScoreTrendChart({ scoreLog, animKey, lightText = false }) {
       : "";
 
   return (
-    <svg
-      key={animKey}
-      viewBox={`0 0 ${width} ${height}`}
-      className="h-auto w-full overflow-visible"
-      role="img"
-      aria-label="Player batting score line graph"
-    >
-      <line
-        x1={padX}
-        y1={padTop + innerH}
-        x2={width - padX}
-        y2={padTop + innerH}
-        className="stroke-neutral-200 dark:stroke-neutral-700"
-        strokeWidth="1.5"
-      />
-
-      {areaPath && (
-        <path
-          d={areaPath}
-          fill="rgba(132, 204, 22, 0.18)"
-          className="animate-area-in"
+    <div className="w-full overflow-x-auto pb-1">
+      <svg
+        key={animKey}
+        viewBox={`0 0 ${width} ${height}`}
+        style={{ width: labeledRecent.length > 7 ? `${width}px` : "100%" }}
+        className="h-auto min-w-full overflow-visible"
+        role="img"
+        aria-label="Player batting score line graph"
+      >
+        <line
+          x1={padX}
+          y1={padTop + innerH}
+          x2={width - padX}
+          y2={padTop + innerH}
+          className="stroke-neutral-200 dark:stroke-neutral-700"
+          strokeWidth="1.5"
         />
-      )}
 
-      {points.length > 1 && (
-        <path
-          d={linePath}
-          fill="none"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={
-            lightText
-              ? "animate-line-draw stroke-white"
-              : "animate-line-draw stroke-neutral-900 dark:stroke-white"
-          }
-        />
-      )}
+        {areaPath && (
+          <path
+            d={areaPath}
+            fill="rgba(132, 204, 22, 0.18)"
+            className="animate-area-in"
+          />
+        )}
 
-      {points.map((pt, idx) => {
-        const isBest =
-          pt.didBat !== false && pt.runs === maxRuns && maxRuns > 0;
-        const scoreLabel =
-          pt.didBat === false ? "(-)" : `${pt.runs}${pt.notOut ? "*" : ""}`;
-        return (
-          <g
-            key={pt.matchId}
-            className="animate-dot-pop"
-            style={{ animationDelay: `${idx * 55}ms` }}
-          >
-            <circle
-              cx={pt.x}
-              cy={pt.y}
-              r={isBest ? 5.5 : 4}
-              strokeWidth="2"
-              className={
-                isBest
-                  ? "fill-lime-500 stroke-white dark:fill-lime-400 dark:stroke-neutral-900"
-                  : lightText
-                    ? "fill-white stroke-neutral-900"
-                    : "fill-neutral-900 stroke-white dark:fill-white dark:stroke-neutral-900"
-              }
-            />
-            <text
-              x={pt.x}
-              y={pt.y - 10}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="800"
-              className={
-                isBest
-                  ? lightText
-                    ? "fill-lime-400"
-                    : "fill-lime-700 dark:fill-lime-400"
-                  : lightText
-                    ? "fill-white"
-                    : "fill-neutral-900 dark:fill-white"
-              }
+        {points.length > 1 && (
+          <path
+            d={linePath}
+            fill="none"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={
+              lightText
+                ? "animate-line-draw stroke-white"
+                : "animate-line-draw stroke-neutral-900 dark:stroke-white"
+            }
+          />
+        )}
+
+        {points.map((pt, idx) => {
+          const isBest =
+            pt.didBat !== false && pt.runs === maxRuns && maxRuns > 0;
+          const scoreLabel =
+            pt.didBat === false ? "(-)" : `${pt.runs}${pt.notOut ? "*" : ""}`;
+          return (
+            <g
+              key={pt.matchId}
+              className="animate-dot-pop"
+              style={{ animationDelay: `${idx * 55}ms` }}
             >
-              {scoreLabel}
-            </text>
-            <text
-              x={pt.x}
-              y={hasSubDates ? height - 17 : height - 6}
-              textAnchor="middle"
-              fontSize="9.5"
-              fontWeight="600"
-              className={
-                lightText
-                  ? "fill-white"
-                  : "fill-neutral-400 dark:fill-neutral-400"
-              }
-            >
-              {pt.axisLabel}
-            </text>
-            {pt.subDate && (
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={isBest ? 5.5 : 4}
+                strokeWidth="2"
+                className={
+                  isBest
+                    ? "fill-lime-500 stroke-white dark:fill-lime-400 dark:stroke-neutral-900"
+                    : lightText
+                      ? "fill-white stroke-neutral-900"
+                      : "fill-neutral-900 stroke-white dark:fill-white dark:stroke-neutral-900"
+                }
+              />
               <text
                 x={pt.x}
-                y={height - 5}
+                y={pt.y - 10}
                 textAnchor="middle"
-                fontSize="8"
-                fontWeight="500"
+                fontSize="11"
+                fontWeight="800"
                 className={
-                  lightText
-                    ? "fill-white/80"
-                    : "fill-neutral-400/80 dark:fill-neutral-500"
+                  isBest
+                    ? lightText
+                      ? "fill-lime-400"
+                      : "fill-lime-700 dark:fill-lime-400"
+                    : lightText
+                      ? "fill-white"
+                      : "fill-neutral-900 dark:fill-white"
                 }
               >
-                {pt.subDate}
+                {scoreLabel}
               </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+              <text
+                x={pt.x}
+                y={hasSubDates ? height - 17 : height - 6}
+                textAnchor="middle"
+                fontSize="9.5"
+                fontWeight="600"
+                className={
+                  lightText
+                    ? "fill-white"
+                    : "fill-neutral-400 dark:fill-neutral-400"
+                }
+              >
+                {pt.axisLabel}
+              </text>
+              {pt.subDate && (
+                <text
+                  x={pt.x}
+                  y={height - 5}
+                  textAnchor="middle"
+                  fontSize="8"
+                  fontWeight="500"
+                  className={
+                    lightText
+                      ? "fill-white/80"
+                      : "fill-neutral-400/80 dark:fill-neutral-500"
+                  }
+                >
+                  {pt.subDate}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 

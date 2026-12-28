@@ -7,6 +7,7 @@ import {
   LuArrowLeftRight,
   LuChevronDown,
   LuCrown,
+  LuPencil,
   LuRotateCcw,
   LuZap,
 } from "react-icons/lu";
@@ -92,6 +93,8 @@ export default function LiveScoring({
   onUndo,
   superOverCount = 0,
   onDeclare,
+  onEditOverBowler,
+  onChangeTotalOvers,
   playersById = {},
   jokerId = "",
 }) {
@@ -102,6 +105,8 @@ export default function LiveScoring({
   const infoTimerRef = useRef(null);
   const [dismissalInfoMsg, setDismissalInfoMsg] = useState("");
   const [showLocationMenu, setShowLocationMenu] = useState(false);
+  const [showOversMenu, setShowOversMenu] = useState(false);
+  const [editingOverNum, setEditingOverNum] = useState(null);
 
   useEffect(() => {
     return () => {
@@ -131,22 +136,25 @@ export default function LiveScoring({
   const isBabyOver = distinctBowlersInOver.size > 1;
   // Bowler can only be changed BEFORE the over starts (0/6) or right BEFORE the 4th ball (3/6 = Baby Over)
   const canChangeBowler = legalInCurrentOver === 0 || legalInCurrentOver === 3;
+  const midOverBowlerIds =
+    legalInCurrentOver === 3 ? Array.from(distinctBowlersInOver) : [];
   const rawBlockedBowlerIds = Array.from(
     new Set([
       strikerId,
       nonStrikerId,
       previousBowlerId,
       ...previousOverBowlerIds,
+      ...midOverBowlerIds,
     ]),
   ).filter(Boolean);
   const hasOtherInlineBowlers = bowlingRosterIds.some(
     (id) => !rawBlockedBowlerIds.includes(id),
   );
-  // Don't block previous-over bowlers when only 2 (or fewer) players are available on the bowling team
-  const blockedBowlerIds =
-    bowlingRosterIds.length > 2 && hasOtherInlineBowlers
-      ? rawBlockedBowlerIds
-      : [strikerId, nonStrikerId].filter(Boolean);
+  // Always block previous-over bowler(s) whenever another bowler is available.
+  // Only fall back to excluding active batters when ALL bowlers bowled in the last over (e.g., 2-player Baby Over).
+  const blockedBowlerIds = hasOtherInlineBowlers
+    ? rawBlockedBowlerIds
+    : [strikerId, nonStrikerId].filter(Boolean);
   const oversBowledDecimal = activeInnings.legalBalls / 6;
   const currentRunRate =
     oversBowledDecimal > 0
@@ -156,9 +164,12 @@ export default function LiveScoring({
     currentInnings === 2 && ballsLeft > 0
       ? (Math.max(0, runsNeeded) / (ballsLeft / 6)).toFixed(2)
       : null;
-  const activeOverNumber = completedOverShown
-    ? Math.max(1, Math.floor(activeInnings.legalBalls / 6))
-    : Math.min(totalOvers, Math.floor(activeInnings.legalBalls / 6) + 1);
+  const newBowlerPickedForNextOver =
+    completedOverShown && bowlerId && !previousOverBowlerIds.includes(bowlerId);
+  const activeOverNumber =
+    completedOverShown && !newBowlerPickedForNextOver
+      ? Math.max(1, Math.floor(activeInnings.legalBalls / 6))
+      : Math.min(totalOvers, Math.floor(activeInnings.legalBalls / 6) + 1);
   const currentBowlerName = playersById[bowlerId]?.name ?? "";
 
   const bowlingRows = bowlingRosterIds
@@ -422,13 +433,78 @@ export default function LiveScoring({
             </p>
           )}
 
-          <div className="shrink-0 text-right leading-none">
+          <div className="relative shrink-0 text-right leading-none">
             <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-900">
               Overs
             </span>
-            <span className="text-lg font-black text-white dark:text-neutral-950">
-              {formatOvers(activeInnings.legalBalls)}/{totalOvers}
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (superOverCount > 0 || !onChangeTotalOvers) return;
+                vibrate(9);
+                setShowOversMenu((prev) => !prev);
+              }}
+              aria-label="Change total overs"
+              aria-expanded={showOversMenu}
+              className="inline-flex items-center gap-0.5 text-lg font-black text-white active:scale-95 dark:text-neutral-950"
+            >
+              <span>
+                {formatOvers(activeInnings.legalBalls)}/{totalOvers}
+              </span>
+              {superOverCount === 0 && onChangeTotalOvers && (
+                <LuChevronDown
+                  className={`size-3.5 text-neutral-400 transition-transform dark:text-neutral-700 ${
+                    showOversMenu ? "rotate-180" : ""
+                  }`}
+                />
+              )}
+            </button>
+            {showOversMenu && onChangeTotalOvers && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close overs picker"
+                  onClick={() => setShowOversMenu(false)}
+                  className="fixed inset-0 z-30 cursor-default bg-transparent"
+                />
+                <div className="absolute right-0 bottom-full z-40 mb-2 w-28 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
+                  <p className="px-2 py-1 text-left text-[9px] font-bold uppercase tracking-wide text-neutral-400">
+                    Total Overs
+                  </p>
+                  <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                    {Array.from(
+                      {
+                        length:
+                          Math.max(20, Number(totalOvers) + 5) -
+                          Math.max(1, Math.ceil(activeInnings.legalBalls / 6)) +
+                          1,
+                      },
+                      (_, i) =>
+                        Math.max(1, Math.ceil(activeInnings.legalBalls / 6)) +
+                        i,
+                    ).map((ov) => (
+                      <li key={ov}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            vibrate(12);
+                            onChangeTotalOvers(ov);
+                            setShowOversMenu(false);
+                          }}
+                          className={`w-full rounded-xl px-2.5 py-1.5 text-left text-xs font-bold transition-colors ${
+                            Number(totalOvers) === ov
+                              ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                              : "text-neutral-800 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                          }`}
+                        >
+                          {ov} {ov === 1 ? "Over" : "Overs"}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -624,15 +700,13 @@ export default function LiveScoring({
           Run Out
         </button>
 
-        {superOverCount > 0 && (
-          <button
-            type="button"
-            onClick={onDeclare}
-            className="flex-1 rounded-xl border border-purple-600 bg-purple-600 py-2 text-xs font-bold text-white transition-all active:scale-95"
-          >
-            Declare
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onDeclare}
+          className="flex-1 rounded-xl border border-purple-600 bg-purple-600 py-2 text-xs font-bold text-white transition-all active:scale-95"
+        >
+          Declare
+        </button>
       </section>
 
       {/* Scoring Keypad */}
@@ -1014,10 +1088,42 @@ export default function LiveScoring({
                       </span>
                     ))}
                   </div>
-                  <span className="shrink-0 text-[11px] font-black text-neutral-900 dark:text-white">
-                    {ov.runs}R · {ov.wickets}W
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="text-[11px] font-black text-neutral-900 dark:text-white">
+                      {ov.runs}R · {ov.wickets}W
+                    </span>
+                    {onEditOverBowler && (
+                      <button
+                        type="button"
+                        aria-label={`Edit bowler for over ${ov.overNumber}`}
+                        onClick={() => {
+                          vibrate(9);
+                          setEditingOverNum((cur) =>
+                            cur === ov.overNumber ? null : ov.overNumber,
+                          );
+                        }}
+                        className="flex size-6 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 active:scale-90 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                      >
+                        <LuPencil className="size-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {editingOverNum === ov.overNumber && onEditOverBowler && (
+                  <div className="mb-2.5">
+                    <CustomPicker
+                      value={ov.bowlerIds[0] ?? ""}
+                      options={bowlerOptions}
+                      onChange={(newId) => {
+                        onEditOverBowler(ov.overNumber, newId);
+                        setEditingOverNum(null);
+                      }}
+                      placeholder="Select correct bowler"
+                      compact
+                    />
+                  </div>
+                )}
 
                 {batters.length > 0 && (
                   <div className="mb-2.5 flex flex-wrap items-center gap-1.5">

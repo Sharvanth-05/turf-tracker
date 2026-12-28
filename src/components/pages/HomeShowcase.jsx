@@ -121,14 +121,14 @@ export default function HomeShowcase() {
   if (!hydrated || players.length === 0) return null;
 
   return (
-    <div className="my-auto flex w-full max-w-sm flex-col gap-3">
+    <div className="my-2 flex w-full max-w-sm flex-col gap-2">
       {/* Top Cap Holders Row (avatars + cap icons) */}
       <div className="grid grid-cols-3 gap-2">
         {capLeaders.map(({ cap, entry, value }) => (
           <Link
             key={cap.id}
-            href="/rankings"
-            className="flex flex-col items-center gap-1 rounded-2xl border border-white/25 bg-black/35 px-2 py-2.5 text-center backdrop-blur-sm transition-transform active:scale-95"
+            href={`/rankings?cap=${cap.id}`}
+            className="flex flex-col items-center gap-0.5 rounded-2xl border border-white/25 bg-black/35 px-2 py-2 text-center backdrop-blur-sm transition-transform active:scale-95"
           >
             <CricketCapIcon className={`size-5 ${cap.iconClass}`} />
             {entry ? (
@@ -156,7 +156,7 @@ export default function HomeShowcase() {
       {featuredEntry && (
         <Link
           href={`/stats?player=${featuredEntry.player.id}`}
-          className="rounded-3xl border border-white/25 bg-black/35 p-3.5 text-left backdrop-blur-sm transition-transform active:scale-[0.99]"
+          className="rounded-3xl border border-white/25 bg-black/35 p-3 text-left backdrop-blur-sm transition-transform active:scale-[0.99]"
         >
           <div className="mb-1 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">

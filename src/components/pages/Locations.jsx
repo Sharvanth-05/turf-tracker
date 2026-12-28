@@ -9,6 +9,7 @@ import {
   LuIndianRupee,
   LuMoon,
   LuPlus,
+  LuStar,
   LuSun,
 } from "react-icons/lu";
 import { PiArrowLeftBold, PiTrashBold } from "react-icons/pi";
@@ -23,10 +24,12 @@ import { resolveAvatarBgColor } from "@/helpers/presets";
 import {
   deleteLocation,
   exportLocationData,
+  getDefaultLocationId,
   getLocations,
   getMatches,
   getSessionHoursMap,
   saveSessionHoursMap,
+  setDefaultLocationId,
 } from "@/helpers/storage";
 
 const HOUR_PRESETS = [1, 2, 3];
@@ -104,10 +107,12 @@ export default function Locations() {
   const [sessionHoursMap, setSessionHoursMap] = useState({});
   const [draftHoursMap, setDraftHoursMap] = useState({});
   const [savedSessionKey, setSavedSessionKey] = useState("");
+  const [defaultLocationId, setDefaultLocationIdState] = useState("");
 
   useEffect(() => {
     setLocations(getLocations());
     setMatches(getMatches());
+    setDefaultLocationIdState(getDefaultLocationId());
     const storedHours = getSessionHoursMap();
     setSessionHoursMap(storedHours);
     setDraftHoursMap(storedHours);
@@ -517,6 +522,29 @@ export default function Locations() {
 
                   <button
                     type="button"
+                    aria-pressed={defaultLocationId === loc.id}
+                    onClick={() => {
+                      vibrate(10);
+                      const nextId = defaultLocationId === loc.id ? "" : loc.id;
+                      setDefaultLocationId(nextId);
+                      setDefaultLocationIdState(nextId);
+                    }}
+                    className={`flex h-11 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[10px] font-bold transition-all active:scale-95 ${
+                      defaultLocationId === loc.id
+                        ? "border-lime-300 bg-lime-400/90 text-lime-950 inset-shadow-[0_0_5px] inset-shadow-lime-700"
+                        : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    }`}
+                  >
+                    <LuStar
+                      className={`size-3.5 ${defaultLocationId === loc.id ? "fill-lime-950" : ""}`}
+                    />
+                    <span>
+                      {defaultLocationId === loc.id ? "Default" : "Set Default"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => openDeleteModal(loc)}
                     aria-label={`Delete ${loc.name}`}
                     className="flex h-11 shrink-0 items-center justify-center rounded-xl border border-neutral-200 px-2.5 text-neutral-700 transition-transform hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
@@ -533,7 +561,10 @@ export default function Locations() {
       <AddLocationModal
         open={showAddModal}
         onClose={() => setShowAddModal(false)}
-        onAdded={(updated) => setLocations(updated)}
+        onAdded={(updated) => {
+          setLocations(updated);
+          setDefaultLocationIdState(getDefaultLocationId());
+        }}
       />
 
       {locationToDelete && (

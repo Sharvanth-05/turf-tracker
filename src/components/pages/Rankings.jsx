@@ -13,11 +13,14 @@ import {
   LuUsers,
 } from "react-icons/lu";
 import { PiArrowLeftBold } from "react-icons/pi";
-import { PlayerAvatar } from "@/components/match/MatchPickers";
+import { CustomPicker, PlayerAvatar } from "@/components/match/MatchPickers";
 import { AnimatedNumber } from "@/components/stats/StatsCharts";
 import { vibrate } from "@/components/ui/HoldDeleteModal";
 import { cookie } from "@/helpers/fonts";
-import { computePlayerStats } from "@/helpers/statsUtils";
+import {
+  computeHighestPartnershipsByPair,
+  computePlayerStats,
+} from "@/helpers/statsUtils";
 import { getMatches, getMePlayerId, getPlayers } from "@/helpers/storage";
 
 const CAPS = [
@@ -92,6 +95,27 @@ const METRIC_GROUPS = [
         unit: "Runs",
         decimals: 0,
         getValue: (s) => s.highestPartnership ?? 0,
+      },
+      {
+        id: "totalFifties",
+        label: "50's",
+        unit: "50's",
+        decimals: 0,
+        getValue: (s) => s.totalFifties ?? 0,
+      },
+      {
+        id: "totalHundreds",
+        label: "100's",
+        unit: "100's",
+        decimals: 0,
+        getValue: (s) => s.totalHundreds ?? 0,
+      },
+      {
+        id: "battingAverage",
+        label: "Highest Average",
+        unit: "Avg",
+        decimals: 1,
+        getValue: (s) => s.battingAverage ?? 0,
       },
       {
         id: "strikeRate",
@@ -191,6 +215,13 @@ const METRIC_GROUPS = [
         unit: "Econ",
         decimals: 1,
         getValue: (s) => s.economyRate,
+      },
+      {
+        id: "bowlingAverage",
+        label: "Bowling Average",
+        unit: "Avg",
+        decimals: 2,
+        getValue: (s) => s.bowlingAverage ?? 0,
       },
       {
         id: "totalIllegalBallsBowled",
@@ -324,6 +355,45 @@ const METRIC_GROUPS = [
         decimals: 0,
         getValue: (s) => s.captainWins,
       },
+      {
+        id: "matchesBatted",
+        label: "Matches Batted / Total",
+        unit: "Batted",
+        decimals: 0,
+        getValue: (s) => s.matchesBatted ?? 0,
+      },
+      {
+        id: "matchesBowled",
+        label: "Matches Bowled / Total",
+        unit: "Bowled",
+        decimals: 0,
+        getValue: (s) => s.matchesBowled ?? 0,
+      },
+      {
+        id: "matchesNotBatted",
+        label: "Matches Not Batted / Total",
+        unit: "Not Bat",
+        decimals: 0,
+        getValue: (s) =>
+          s.matchesNotBatted ??
+          Math.max(0, (s.matchesPlayed ?? 0) - (s.matchesBatted ?? 0)),
+      },
+      {
+        id: "matchesNotBowled",
+        label: "Matches Not Bowled / Total",
+        unit: "Not Bowl",
+        decimals: 0,
+        getValue: (s) =>
+          s.matchesNotBowled ??
+          Math.max(0, (s.matchesPlayed ?? 0) - (s.matchesBowled ?? 0)),
+      },
+      {
+        id: "matchesNeither",
+        label: "Neither Batted Nor Bowled",
+        unit: "Neither",
+        decimals: 0,
+        getValue: (s) => s.matchesNeither ?? 0,
+      },
     ],
   },
 ];
@@ -370,6 +440,8 @@ export default function Rankings() {
   const [mePlayerId, setMePlayerId] = useState("");
   const [selectedMetricId, setSelectedMetricId] = useState("totalRuns");
   const [selectedCapId, setSelectedCapId] = useState(null);
+  const [partnershipPlayerId, setPartnershipPlayerId] = useState("");
+  const [includeZeroPartnerships, setIncludeZeroPartnerships] = useState(false);
   const [sortOrder, setSortOrder] = useState("desc");
   const [filterOpen, setFilterOpen] = useState(false);
 
@@ -379,6 +451,15 @@ export default function Rankings() {
     setPlayers(getPlayers());
     setMatches(getMatches());
     setMePlayerId(getMePlayerId());
+    if (typeof window !== "undefined") {
+      const capParam = new URLSearchParams(window.location.search).get("cap");
+      const matchedCap = capParam ? CAPS.find((c) => c.id === capParam) : null;
+      if (matchedCap) {
+        setSelectedCapId(matchedCap.id);
+        setSelectedMetricId(matchedCap.metricId);
+        setSortOrder("desc");
+      }
+    }
     setHydrated(true);
   }, []);
 
@@ -425,6 +506,39 @@ export default function Rankings() {
         stats: computePlayerStats(player.id, matches, "overall"),
       })),
     [players, matches],
+  );
+
+  const playersById = useMemo(() => {
+    const map = {};
+    for (const p of players) map[p.id] = p;
+    return map;
+  }, [players]);
+
+  const partnershipPairs = useMemo(
+    () => computeHighestPartnershipsByPair(matches),
+    [matches],
+  );
+
+  const partnershipPlayerOptions = useMemo(
+    () => [
+      {
+        value: "",
+        label: "All Players",
+        sublabel: "Show all partnerships",
+        avatar: (
+          <span className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300">
+            <LuUsers className="size-4" />
+          </span>
+        ),
+      },
+      ...players.map((p) => ({
+        value: p.id,
+        label: p.name,
+        sublabel: p.id === mePlayerId ? `Me · ${p.roleTag}` : p.roleTag,
+        avatar: <PlayerAvatar player={p} />,
+      })),
+    ],
+    [players, mePlayerId],
   );
 
   // Map playerId -> list of Cap objects they currently hold (highest > 0)
@@ -487,7 +601,70 @@ export default function Rankings() {
     return map;
   }, [allPlayerStats]);
 
+  const activeMetricGroup = useMemo(() => {
+    for (const g of METRIC_GROUPS) {
+      if (g.items.some((i) => i.id === selectedMetricId)) return g.group;
+    }
+    if (selectedMetricId === "totalDucks") return "Batting";
+    if (selectedMetricId === "totalRunsConceded") return "Bowling";
+    return "Overall";
+  }, [selectedMetricId]);
+
   const rankedList = useMemo(() => {
+    if (selectedMetricId === "highestPartnership") {
+      const filteredPairs = partnershipPairs.filter((p) => {
+        if (!includeZeroPartnerships && Number(p.runs ?? 0) === 0) return false;
+        if (partnershipPlayerId && !p.batterIds.includes(partnershipPlayerId)) {
+          return false;
+        }
+        return true;
+      });
+
+      const pairEntries = filteredPairs
+        .map((pair) => {
+          const leftId =
+            partnershipPlayerId && pair.batterIds.includes(partnershipPlayerId)
+              ? partnershipPlayerId
+              : pair.batterIds[0];
+          const rightId = pair.batterIds.find((id) => id !== leftId) ?? null;
+          const leftPlayer = leftId ? (playersById[leftId] ?? null) : null;
+          const rightPlayer = rightId ? (playersById[rightId] ?? null) : null;
+          if (!leftPlayer || !rightPlayer) return null;
+          return {
+            key: pair.key,
+            player: leftPlayer,
+            partner: rightPlayer,
+            leftRuns: Number(pair.batterRuns?.[leftId] ?? 0),
+            leftBalls: Number(pair.batterBalls?.[leftId] ?? 0),
+            rightRuns: Number(pair.batterRuns?.[rightId] ?? 0),
+            rightBalls: Number(pair.batterBalls?.[rightId] ?? 0),
+            extras: Number(pair.extras ?? 0),
+            value: Number(pair.runs ?? 0),
+            balls: Number(pair.balls ?? 0),
+            batterIds: pair.batterIds,
+          };
+        })
+        .filter(Boolean);
+
+      pairEntries.sort((a, b) => {
+        if (a.value !== b.value) {
+          return sortOrder === "desc" ? b.value - a.value : a.value - b.value;
+        }
+        if (a.balls !== b.balls) {
+          return sortOrder === "desc" ? a.balls - b.balls : b.balls - a.balls;
+        }
+        return a.player.name.localeCompare(b.player.name);
+      });
+
+      const rankedPairs = pairEntries.map((entry, idx) => ({
+        ...entry,
+        rank: idx + 1,
+      }));
+
+      if (!selectedCapId) return rankedPairs;
+      return rankedPairs.slice(0, 3);
+    }
+
     const entries = allPlayerStats.map(({ player, stats }) => {
       const value = Number(activeMetric.getValue(stats) ?? 0);
       return {
@@ -530,6 +707,24 @@ export default function Rankings() {
           return sortOrder === "desc" ? aBalls - bBalls : bBalls - aBalls;
         }
       }
+      // Universal tie-breaker: fewer relevant matches (batted/bowled/played) wins, then alphabetical
+      const getMatchCountForSort = (s) => {
+        if (
+          activeMetricGroup === "Batting" ||
+          activeMetricGroup === "Outs (All)"
+        ) {
+          return Number(s.matchesBatted ?? s.matchesPlayed ?? 0);
+        }
+        if (activeMetricGroup === "Bowling") {
+          return Number(s.matchesBowled ?? s.matchesPlayed ?? 0);
+        }
+        return Number(s.matchesPlayed ?? 0);
+      };
+      const matchDiff =
+        getMatchCountForSort(a.stats) - getMatchCountForSort(b.stats);
+      if (matchDiff !== 0) {
+        return matchDiff;
+      }
       return a.player.name.localeCompare(b.player.name);
     });
 
@@ -546,16 +741,12 @@ export default function Rankings() {
     sortOrder,
     selectedMetricId,
     selectedCapId,
+    activeMetricGroup,
+    partnershipPairs,
+    partnershipPlayerId,
+    includeZeroPartnerships,
+    playersById,
   ]);
-
-  const activeMetricGroup = useMemo(() => {
-    for (const g of METRIC_GROUPS) {
-      if (g.items.some((i) => i.id === selectedMetricId)) return g.group;
-    }
-    if (selectedMetricId === "totalDucks") return "Batting";
-    if (selectedMetricId === "totalRunsConceded") return "Bowling";
-    return "Overall";
-  }, [selectedMetricId]);
 
   const getDisplayMatches = (stats) => {
     if (activeMetricGroup === "Batting" || activeMetricGroup === "Outs (All)") {
@@ -567,11 +758,18 @@ export default function Rankings() {
     return stats.matchesPlayed;
   };
 
-  const meEntry = useMemo(
-    () =>
-      mePlayerId ? rankedList.find((e) => e.player.id === mePlayerId) : null,
-    [rankedList, mePlayerId],
-  );
+  const meEntry = useMemo(() => {
+    if (!mePlayerId) return null;
+    if (selectedMetricId === "highestPartnership") {
+      const found = rankedList.find((e) => e.batterIds?.includes(mePlayerId));
+      if (!found) return null;
+      return {
+        ...found,
+        player: playersById[mePlayerId] ?? found.player,
+      };
+    }
+    return rankedList.find((e) => e.player.id === mePlayerId) ?? null;
+  }, [rankedList, mePlayerId, selectedMetricId, playersById]);
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-32">
@@ -698,6 +896,12 @@ export default function Rankings() {
                                 vibrate(8);
                                 setSelectedCapId(null);
                                 setSelectedMetricId(item.id);
+                                setSortOrder(
+                                  item.id === "bowlingAverage" ||
+                                    item.id === "economyRate"
+                                    ? "asc"
+                                    : "desc",
+                                );
                                 setFilterOpen(false);
                               }}
                               className={`flex items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors ${
@@ -759,6 +963,51 @@ export default function Rankings() {
             </div>
           </div>
 
+          {/* Side A Player Filter + Include 0 Toggle for Greatest Partnership */}
+          {selectedMetricId === "highestPartnership" && (
+            <div className="relative z-20 flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <CustomPicker
+                  label="Side A Player"
+                  value={partnershipPlayerId}
+                  options={partnershipPlayerOptions}
+                  onChange={setPartnershipPlayerId}
+                  placeholder="All Players"
+                />
+              </div>
+              <button
+                type="button"
+                aria-pressed={includeZeroPartnerships}
+                onClick={() => {
+                  vibrate(9);
+                  setIncludeZeroPartnerships((prev) => !prev);
+                }}
+                className={`flex h-12 shrink-0 items-center gap-2 rounded-2xl border px-3 text-[11px] font-bold transition-all active:scale-95 ${
+                  includeZeroPartnerships
+                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+                    : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                }`}
+              >
+                <span
+                  className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors ${
+                    includeZeroPartnerships
+                      ? "bg-lime-400"
+                      : "bg-neutral-300 dark:bg-neutral-700"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      includeZeroPartnerships
+                        ? "translate-x-4"
+                        : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
+                <span className="whitespace-nowrap">0 Runs</span>
+              </button>
+            </div>
+          )}
+
           {/* Highlighted "Me" Card + Separate Black 3D Rank Card */}
           {meEntry && (
             <div
@@ -815,25 +1064,25 @@ export default function Rankings() {
             </div>
           ) : (
             <ul
-              key={`${selectedMetricId}-${sortOrder}`}
+              key={`${selectedMetricId}-${sortOrder}-${partnershipPlayerId}-${includeZeroPartnerships}`}
               className="animate-card-in flex flex-col gap-2"
             >
-              {rankedList.map(({ player, stats, value, rank }) => {
-                const isMe = player.id === mePlayerId;
+              {rankedList.map((entry) => {
+                const { player, stats, value, rank } = entry;
+                const isMe =
+                  selectedMetricId === "highestPartnership"
+                    ? Boolean(
+                        mePlayerId && entry.batterIds?.includes(mePlayerId),
+                      )
+                    : player.id === mePlayerId;
                 const isFirst = rank === 1;
                 const isPartnershipView =
                   selectedMetricId === "highestPartnership";
-                const pDetail = stats.highestPartnershipDetail;
-                const pPartnerId = pDetail?.batterIds?.find(
-                  (id) => id !== player.id,
-                );
-                const pPartner = pPartnerId
-                  ? (players.find((p) => p.id === pPartnerId) ?? null)
-                  : null;
 
-                if (isPartnershipView && pDetail) {
+                if (isPartnershipView) {
+                  const pPartner = entry.partner;
                   return (
-                    <li key={player.id}>
+                    <li key={entry.key ?? player.id}>
                       <Link
                         href={`/stats?player=${player.id}`}
                         onClick={() => vibrate(9)}
@@ -845,38 +1094,78 @@ export default function Rankings() {
                               : "border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-200"
                         }`}
                       >
-                        {/* Left Player */}
-                        <div className="flex w-[34%] min-w-0 items-center gap-2">
-                          <span className="shrink-0 text-[11px] font-black text-neutral-400">
+                        {/* Left Player (Side A) */}
+                        <div className="flex w-[36%] min-w-0 items-center gap-2">
+                          <span
+                            className={`shrink-0 text-[11px] font-black ${
+                              isFirst && !isMe
+                                ? "text-lime-400 dark:text-lime-700"
+                                : "text-neutral-400"
+                            }`}
+                          >
                             #{rank}
                           </span>
                           <PlayerAvatar player={player} size="size-9" />
-                          <span className="truncate text-xs font-bold">
-                            {player.name}
-                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold leading-tight">
+                              {player.name}
+                            </p>
+                            <p
+                              className={`mt-0.5 text-[10px] font-semibold leading-none ${
+                                isFirst && !isMe
+                                  ? "text-neutral-400 dark:text-neutral-600"
+                                  : "text-neutral-500 dark:text-neutral-400"
+                              }`}
+                            >
+                              {entry.leftRuns}({entry.leftBalls})
+                            </p>
+                          </div>
                         </div>
 
                         {/* Middle Score */}
                         <div className="shrink-0 text-center">
                           <p className="text-xl font-black leading-none">
                             {value}
-                            <span className="ml-0.5 text-[10px] font-semibold text-neutral-400">
-                              ({pDetail.balls})
+                            <span
+                              className={`ml-0.5 text-[10px] font-semibold ${
+                                isFirst && !isMe
+                                  ? "text-neutral-400 dark:text-neutral-600"
+                                  : "text-neutral-400"
+                              }`}
+                            >
+                              ({entry.balls})
                             </span>
                           </p>
-                          <p className="mt-0.5 text-[8px] font-bold uppercase tracking-wider text-neutral-400">
-                            Runs
+                          <p
+                            className={`mt-0.5 text-[8px] font-bold uppercase tracking-wider ${
+                              isFirst && !isMe
+                                ? "text-neutral-400 dark:text-neutral-600"
+                                : "text-neutral-400"
+                            }`}
+                          >
+                            {entry.extras > 0
+                              ? `Runs (+${entry.extras} ext)`
+                              : "Runs"}
                           </p>
                         </div>
 
-                        {/* Right Partner */}
-                        <div className="flex w-[34%] min-w-0 items-center justify-end gap-2 text-right">
-                          <span className="truncate text-xs font-bold">
-                            {pPartner?.name ?? "Solo"}
-                          </span>
-                          {pPartner && (
-                            <PlayerAvatar player={pPartner} size="size-9" />
-                          )}
+                        {/* Right Partner (Side B) */}
+                        <div className="flex w-[36%] min-w-0 items-center justify-end gap-2 text-right">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold leading-tight">
+                              {pPartner.name}
+                            </p>
+                            <p
+                              className={`mt-0.5 text-[10px] font-semibold leading-none ${
+                                isFirst && !isMe
+                                  ? "text-neutral-400 dark:text-neutral-600"
+                                  : "text-neutral-500 dark:text-neutral-400"
+                              }`}
+                            >
+                              {entry.rightRuns}({entry.rightBalls})
+                            </p>
+                          </div>
+                          <PlayerAvatar player={pPartner} size="size-9" />
                         </div>
                       </Link>
                     </li>

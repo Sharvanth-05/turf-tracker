@@ -63,6 +63,25 @@ export default function MatchSetup({
   const [includeJoker, setIncludeJoker] = useState(false);
   const [excludedIds, setExcludedIds] = useState([]);
   const [populateError, setPopulateError] = useState("");
+  const [timeSlotWarning, setTimeSlotWarning] = useState(null); // "LATE_DAY" | "EARLY_NIGHT" | null
+
+  function handleSelectDaySlot() {
+    vibrate(9);
+    if (new Date().getHours() >= 18) {
+      setTimeSlotWarning("LATE_DAY");
+      return;
+    }
+    setTimeSlot("BEFORE_6PM");
+  }
+
+  function handleSelectNightSlot() {
+    vibrate(9);
+    if (new Date().getHours() < 18) {
+      setTimeSlotWarning("EARLY_NIGHT");
+      return;
+    }
+    setTimeSlot("AFTER_6PM");
+  }
 
   function toggleExcludedPlayer(playerId) {
     vibrate(8);
@@ -189,7 +208,7 @@ export default function MatchSetup({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setTimeSlot("BEFORE_6PM")}
+                onClick={handleSelectDaySlot}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition-all active:scale-95 ${
                   timeSlot === "BEFORE_6PM"
                     ? "border-neutral-900 dark:border-neutral-300 dark:bg-white dark:text-neutral-800 bg-neutral-900 text-white"
@@ -202,7 +221,7 @@ export default function MatchSetup({
 
               <button
                 type="button"
-                onClick={() => setTimeSlot("AFTER_6PM")}
+                onClick={handleSelectNightSlot}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition-all active:scale-95 ${
                   timeSlot === "AFTER_6PM"
                     ? "border-neutral-900 dark:border-neutral-300 dark:bg-white dark:text-neutral-800 bg-neutral-900 text-white"
@@ -685,6 +704,71 @@ export default function MatchSetup({
         <BiSolidCricketBall className="size-5 text-lime-300/90 dark:text-lime-700" />
         <span>Start Match</span>
       </button>
+
+      {/* Time Slot Warning Modal (both directions: before/after 6 PM mismatch) */}
+      {timeSlotWarning && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Time slot warning"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        >
+          <div className="animate-modal-pop w-full max-w-sm rounded-3xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
+            <h3 className="text-base font-black text-neutral-900 dark:text-white">
+              {timeSlotWarning === "LATE_DAY"
+                ? "It's after 6 PM right now"
+                : "It's before 6 PM right now"}
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+              {timeSlotWarning === "LATE_DAY" ? (
+                <>
+                  You selected <strong>Before 6 PM</strong>, but the current
+                  time is after 6:00 PM. You should select{" "}
+                  <strong>After 6 PM</strong> instead for accurate pricing.
+                </>
+              ) : (
+                <>
+                  You selected <strong>After 6 PM</strong>, but the current time
+                  is before 6:00 PM. You should select{" "}
+                  <strong>Before 6 PM</strong> instead for accurate pricing.
+                </>
+              )}
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  vibrate(9);
+                  setTimeSlot(
+                    timeSlotWarning === "LATE_DAY" ? "BEFORE_6PM" : "AFTER_6PM",
+                  );
+                  setTimeSlotWarning(null);
+                }}
+                className="rounded-xl border border-neutral-200 bg-white py-2.5 text-xs font-bold text-neutral-800 active:scale-95 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+              >
+                {timeSlotWarning === "LATE_DAY"
+                  ? "Keep Before 6 PM"
+                  : "Keep After 6 PM"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  vibrate(15);
+                  setTimeSlot(
+                    timeSlotWarning === "LATE_DAY" ? "AFTER_6PM" : "BEFORE_6PM",
+                  );
+                  setTimeSlotWarning(null);
+                }}
+                className="rounded-xl border border-neutral-900 bg-neutral-900 py-2.5 text-xs font-bold text-white active:scale-95 dark:border-neutral-300 dark:bg-white dark:text-neutral-900"
+              >
+                {timeSlotWarning === "LATE_DAY"
+                  ? "Choose After 6 PM"
+                  : "Choose Before 6 PM"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Populate Random Teams Modal */}
       {showPopulateModal && (

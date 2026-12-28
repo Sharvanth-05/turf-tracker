@@ -6,7 +6,7 @@ import { cookie } from "@/helpers/fonts";
 
 export default function Home() {
   return (
-    <section className="relative isolate flex min-h-dvh w-full flex-col items-center justify-between overflow-hidden px-4 pt-24 pb-24 text-center">
+    <section className="relative isolate flex h-dvh w-full flex-col items-center justify-between overflow-hidden px-4 pt-24 pb-24 text-center">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 select-none overflow-hidden bg-neutral-950"
@@ -23,20 +23,20 @@ export default function Home() {
       </div>
 
       {/* Top (just below header, inside the dark area): Logo, Title & Subtitle (always white) */}
-      <div className="mt-2 flex flex-col items-center">
+      <div className="mt-3 flex flex-col items-center">
         <Image
           src="/images/logo.png"
           alt="Turf Tracker logo"
           width={80}
           height={80}
-          className="mb-1.5 size-16 rounded-2xl border border-neutral-800 bg-neutral-100 object-contain p-1 inset-shadow-[0_0_15px] inset-shadow-neutral-900/60 sm:size-20"
+          className="mb-1 size-14 rounded-2xl border border-neutral-800 bg-neutral-100 object-contain p-1 inset-shadow-[0_0_15px] inset-shadow-neutral-900/60 sm:size-18"
         />
         <h1
-          className={`${cookie.className} text-5xl tracking-wide text-white sm:text-6xl`}
+          className={`${cookie.className} text-4xl tracking-wide text-white sm:text-5xl`}
         >
           TurF Tracker
         </h1>
-        <p className="-mt-2 text-sm font-medium text-white/80 sm:text-base">
+        <p className="-mt-1.5 text-xs font-medium text-white/80 sm:text-sm">
           Tracking stats that everyone thinks of
         </p>
       </div>

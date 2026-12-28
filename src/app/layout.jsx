@@ -20,7 +20,7 @@ export const metadata = {
   appleWebApp: {
     capable: true,
     title: "Turf Tracker",
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
   },
 };
 
